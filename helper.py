@@ -47,16 +47,16 @@ class State:
         return (r == s or c == d or self.rows[r - 1][c - 1] == self.rows[s - 1][d - 1]
                 or (abs(r - s) == 1 and abs(c - d) == 1))
 
-    def _place(self, cell):
+    def _place(self, cell, *, allow_contradiction=False):
         if cell in self._cats or cell not in self._possible:
             raise ValueError(f"Cell {cell} is already filled, blocked, or off-board")
         possible = {other for other in self._possible if not self._conflict(cell, other)}
-        return self._commit(possible, cell)
+        return self._commit(possible, cell, allow_contradiction=allow_contradiction)
 
-    def _commit(self, possible, cat=None):
+    def _commit(self, possible, cat=None, *, allow_contradiction=False):
         filled = self._filled if cat is None else self._filled.union(self._membership[cat])
         for unit, members in self._groups.items():
-            if unit not in filled and members.isdisjoint(possible):
+            if not allow_contradiction and unit not in filled and members.isdisjoint(possible):
                 raise ValueError(f"Move leaves {unit} without any candidates")
         before = self.candidates()
         self._possible = possible
@@ -65,7 +65,7 @@ class State:
             self._cats.add(cat)
         return self.delta(before)
 
-    def mark(self, cells):
+    def mark(self, cells, *, allow_contradiction=False):
         """Cross out agent-selected squares together. Repeated marks are harmless.
 
         This checks coordinates, placed cats and empty units. The caller supplies
@@ -78,7 +78,7 @@ class State:
         marked = {tuple(cell) for cell in cells}
         if not marked <= self._membership.keys() or marked & self._cats:
             raise ValueError("A mark is off-board or contains a placed cat")
-        return self._commit(self._possible - marked)
+        return self._commit(self._possible - marked, allow_contradiction=allow_contradiction)
 
     def place(self, cell):
         """Place an agent-selected cat, propagate its direct conflicts, and return the delta."""
@@ -187,12 +187,15 @@ class State:
                 return actions
         return []
 
-    def apply(self, action):
+    def apply(self, action, *, allow_contradiction=False):
         """Re-derive the supplied proof on the current state before mutating it.
 
         An agent may submit a complete deduction or a nonempty subset of its
         eliminations. A stale or unsupported move raises ValueError atomically.
+        Proof replay may record a derived empty unit as a terminal contradiction.
         """
+        if self.contradictions():
+            raise ValueError("No proof actions are possible after a contradiction")
         if not isinstance(action, dict):
             raise ValueError("A proof action must be an object")
         rule, units = action.get("rule"), action.get("units")
@@ -202,7 +205,7 @@ class State:
                 continue
             if rule == "single":
                 if _is_coordinate(action["place"]) and action["place"] == proof["place"]:
-                    self._place(tuple(proof["place"]))
+                    self._place(tuple(proof["place"]), allow_contradiction=allow_contradiction)
                     return
                 continue
             remove = action["remove"]
@@ -210,6 +213,6 @@ class State:
                     or not remove
                     or not all(_is_coordinate(cell) and cell in proof["remove"] for cell in remove)):
                 continue
-            self.mark(remove)
+            self.mark(remove, allow_contradiction=allow_contradiction)
             return
         raise ValueError("This action is stale or its source units do not prove it")

@@ -50,6 +50,19 @@ DDBBA
 
 For `solve`, exit codes are 0 for a solution, 1 for an impossible board and 2 for invalid input.
 
+## Save and replay deductions
+
+```sh
+python3 meowdoku.py logic puzzles/generated-8.txt --trace > proof.json
+python3 meowdoku.py replay puzzles/generated-8.txt proof.json
+```
+
+The replay accepts the complete output of `logic --trace` or a JSON array of actions. It rechecks every deduction against the current board and compares any recorded `status`, `cats` and `steps` with the recomputed summary. The sample above finishes in nine steps.
+
+A valid proof can stop early. Replay reports `partial` if there are unfinished units. If a proven deduction leaves a unit with no candidates, both commands report `contradiction` and the proof ends there. Interactive moves still reject that state.
+
+Replay exits with code 0 for a solved board, 1 for a partial proof or contradiction, and 2 for invalid input or an unsupported deduction. Reserve the `.jsonl` extension for recorded agent sessions.
+
 ## How it works
 
 The Python solver searches row by row. Bit masks track used columns and regions, and the previous row blocks the two adjacent diagonals. The separate `logic` command uses forced placements, locks, common conflicts and Hall sets. A `stuck` result means these rules ran out of moves. Use `solve` to finish.

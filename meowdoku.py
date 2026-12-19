@@ -36,7 +36,7 @@ def run_logic(rows):
         if not choices:
             break
         action = choices[0]
-        state.apply(action)
+        state.apply(action, allow_contradiction=True)
         trace.append(action)
     return state, trace
 
@@ -134,16 +134,45 @@ def serve(rows, mode, record=None):
     return 0
 
 
+def same_json(a, b):
+    """Compare recorded JSON without treating true, 1 and 1.0 as identical."""
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
+def replay_proof(rows, path):
+    """Re-derive every move from a raw action array or the output of logic --trace."""
+    proof = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    trace = proof.get("trace") if isinstance(proof, dict) else proof
+    if not isinstance(trace, list):
+        raise ValueError("Expected a JSON action array or an object with a trace array")
+
+    state = State(rows)
+    for index, action in enumerate(trace, 1):
+        try:
+            state.apply(action, allow_contradiction=True)
+        except ValueError as exc:
+            raise ValueError(f"Proof action {index}: {exc}") from exc
+
+    if isinstance(proof, dict):
+        expected = {**summarize(state), "steps": len(trace)}
+        for key, value in expected.items():
+            if key in proof and not same_json(proof[key], value):
+                raise ValueError(f"Proof {key} differs from the replayed result")
+    return state, trace
+
+
 def replay_session(rows, path, mode):
     session = AgentSession(rows, mode)
     turns = 0
-    with open(path, encoding="utf-8") as saved:
+    with open(path, encoding="utf-8-sig") as saved:
         for turns, line in enumerate(saved, 1):
+            if session.finished:
+                raise ValueError(f"Unexpected turn {turns} after final submission")
             turn = json.loads(line)
             if not isinstance(turn, dict) or "request" not in turn or "response" not in turn:
                 raise ValueError(f"Missing request or response on turn {turns}")
             response = dispatch(session, turn["request"])
-            if response != turn["response"]:
+            if not same_json(response, turn["response"]):
                 raise ValueError(f"Recorded and replayed responses differ on turn {turns}")
             if response.get("finished") and not response.get("valid"):
                 raise ValueError(f"The run ended with an invalid submission on turn {turns}")
@@ -165,7 +194,7 @@ def main():
     count.add_argument("board")
     logic = commands.add_parser("logic", help="run the deterministic deduction baseline")
     logic.add_argument("board")
-    logic.add_argument("--trace", action="store_true")
+    logic.add_argument("--trace", action="store_true", help="include actions for JSON replay")
     replay = commands.add_parser("replay", help="validate a proof (.json) or a session transcript (.jsonl)")
     replay.add_argument("board")
     replay.add_argument("proof")
@@ -198,22 +227,14 @@ def main():
             print(json.dumps({"multiplicity": ["none", "unique", "multiple"][n]}))
             return 0
         if args.command == "replay":
-            if Path(args.proof).suffix == ".jsonl":
+            if Path(args.proof).suffix.lower() == ".jsonl":
                 state, turns = replay_session(rows, args.proof, args.mode)
                 result = summarize(state)
                 if result["status"] == "stuck":
                     result["status"] = "partial"
                 print(json.dumps({**result, "turns": turns}))
                 return 0 if state.solved() else 1
-            state = State(rows)
-            trace = json.loads(Path(args.proof).read_text(encoding="utf-8"))
-            if not isinstance(trace, list):
-                raise ValueError("The proof must be a JSON array of actions")
-            for index, action in enumerate(trace, 1):
-                try:
-                    state.apply(action)
-                except ValueError as exc:
-                    raise ValueError(f"Proof action {index}: {exc}") from exc
+            state, trace = replay_proof(rows, args.proof)
         else:
             state, trace = run_logic(rows)
         result = {**summarize(state), "steps": len(trace)}

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from factory import count_solutions, generate, solve, validate_layout, verify
 from helper import State
-from meowdoku import AgentSession, read_board, replay_session, run_logic
+from meowdoku import AgentSession, read_board, replay_proof, replay_session, run_logic
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +52,69 @@ class MeowdokuTests(unittest.TestCase):
                     self.assertEqual(json.loads(result.stdout), expected)
                 else:
                     self.assertIn("disconnected", result.stderr)
+
+    def test_cli_logic_output_round_trips_as_object_and_array(self):
+        board = ROOT / "puzzles/generated-8.txt"
+        cli = [sys.executable, ROOT / "meowdoku.py"]
+        logic = subprocess.run([*cli, "logic", board, "--trace"], check=True,
+                               capture_output=True, text=True)
+        proof = json.loads(logic.stdout)
+        trace = proof.pop("trace")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "proof.json"
+            for payload in [logic.stdout, json.dumps(trace)]:
+                path.write_text(payload, encoding="utf-8")
+                replay = subprocess.run([*cli, "replay", board, path], capture_output=True, text=True)
+                self.assertEqual(replay.returncode, 0, replay.stderr)
+                self.assertEqual(json.loads(replay.stdout), proof)
+
+    def test_proof_checks_actions_and_summary_independently(self):
+        rows = read_board(ROOT / "puzzles/generated-5.txt")
+        _, trace = run_logic(rows)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "proof.json"
+            for bad in [{}, {"trace": None}, {"trace": "bad"},
+                        {"trace": trace, "cats": []}, {"trace": trace, "steps": 1},
+                        {"trace": trace, "status": "stuck"}, {"trace": [trace[0]], "steps": True}]:
+                path.write_text(json.dumps(bad), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    replay_proof(rows, path)
+            truncated = {"trace": trace[:1], "steps": 1, "status": "stuck"}
+            path.write_text(json.dumps(truncated), encoding="utf-8-sig")
+            self.assertFalse(replay_proof(rows, path)[0].solved())
+            path.write_text(json.dumps({"trace": [trace[0], trace[0]]}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Proof action 2"):
+                replay_proof(rows, path)
+
+    def test_session_rejects_forged_response_and_trailing_turn(self):
+        rows = read_board(ROOT / "puzzles/generated-5.txt")
+        request = {"tool": "submit", "columns": BOARDS["generated-5"]}
+        response = AgentSession(rows, "blind").call(request)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "session.jsonl"
+            path.write_text(json.dumps({"request": request, "response": {**response, "valid": 1}}),
+                            encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "differ on turn 1"):
+                replay_session(rows, path, "blind")
+            turns = [{"request": request, "response": response},
+                     {"request": {"tool": "observe"}, "response": {"error": "The run has ended"}}]
+            path.write_text("\n".join(map(json.dumps, turns)), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "after final submission"):
+                replay_session(rows, path, "blind")
+
+    def test_impossible_map_has_a_terminal_proof_not_an_input_error(self):
+        rows = ["AA", "BB"]
+        state, trace = run_logic(rows)
+        self.assertTrue(state.contradictions())
+        with self.assertRaises(ValueError):
+            State(rows).apply(trace[0])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "proof.json"
+            path.write_text(json.dumps({"status": "contradiction", "trace": trace}), encoding="utf-8")
+            self.assertTrue(replay_proof(rows, path)[0].contradictions())
+            path.write_text(json.dumps(trace + trace), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "after a contradiction"):
+                replay_proof(rows, path)
 
     def test_session_round_trip(self):
         rows = read_board(ROOT / "puzzles/generated-5.txt")

@@ -26,4 +26,15 @@ python3 meowdoku.py logic puzzles/generated-8.txt --trace
 
 第一条命令返回 `[2, 4, 1, 3, 5]`，表示从上到下每行猫所在的列，最左列为 1。第二条检查是否有唯一解。第三条只使用推理规则，返回 `stuck` 时可以继续用 `solve` 搜索完整答案。
 
+## 保存并回放推理过程
+
+```sh
+python3 meowdoku.py logic puzzles/generated-8.txt --trace > proof.json
+python3 meowdoku.py replay puzzles/generated-8.txt proof.json
+```
+
+回放可以直接读取 `logic --trace` 的完整输出，也能读取只含动作的 JSON 数组。程序会根据当前棋盘逐步验证推理，并核对文件里给出的 `status`、`cats` 和 `steps`。上面的示例需要九步。
+
+完成求解时退出码为 0。推理有效但尚未完成时，回放返回 `partial`。如果某条已验证的推理排除了某行、列或区域的全部候选格，程序会以 `contradiction` 结束推理。这两种情况的退出码都是 1。交互式会话仍会拒绝导致候选格清空的操作。输入格式错误或某一步无法证明时，退出码为 2。`.jsonl` 文件专用于回放智能体会话记录。
+
 本项目采用 [MIT 许可证](../LICENSE)。
