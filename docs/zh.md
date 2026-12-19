@@ -1,6 +1,6 @@
 # Meowdoku 求解器
 
-[English](../README.md) · [下载项目](https://github.com/mikelmh025/meowdoku-solver/archive/refs/heads/main.zip)
+[在线使用](https://mikelmh025.github.io/meowdoku-solver/) · [English](../README.md) · [下载项目](https://github.com/mikelmh025/meowdoku-solver/archive/refs/heads/main.zip)
 
 解压后用浏览器打开 `index.html`，无需安装或联网。直接粘贴、拖入截图，或点击 **Solve screenshot** 选择图片。截图要包含完整棋盘和格子之间的白色间隙。求解器会从颜色还原空棋盘，忽略图中已有的标记。
 

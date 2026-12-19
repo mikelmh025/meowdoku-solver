@@ -2,7 +2,7 @@
 
 Paste a screenshot to solve a Meowdoku puzzle, or take one hint at a time. The entire solver runs offline in a single HTML file. A Python command line tool can also solve, generate and check boards.
 
-[**Download ZIP**](https://github.com/mikelmh025/meowdoku-solver/archive/refs/heads/main.zip) · [Python quick start](#python-quick-start) · [中文说明](docs/zh.md)
+[**Open the solver**](https://mikelmh025.github.io/meowdoku-solver/) · [Download ZIP](https://github.com/mikelmh025/meowdoku-solver/archive/refs/heads/main.zip) · [Python quick start](#python-quick-start) · [中文说明](docs/zh.md)
 
 ![A five-by-five puzzle and its solution with cats in columns 2, 4, 1, 3 and 5](docs/example.svg)
 
@@ -10,7 +10,7 @@ Place one cat in each row, column and colored region. Cats cannot touch, even di
 
 ## Try it in your browser
 
-1. Unzip the download and open `index.html` in a browser. You can also open the copy in a clone of this repository.
+1. [Open the browser app](https://mikelmh025.github.io/meowdoku-solver/). For offline use, unzip the download and open `index.html` in a browser. You can also open the copy in a clone of this repository.
 2. Paste or drop a screenshot, choose **Solve screenshot**, or use **Load .txt** for a region map. For screenshots, include the entire grid with white gaps between tiles. The reader extracts the colors and starts from the empty board.
 3. Choose **Next hint** for a single deduction or **Solve** to see the answer. Use the slider to review each step. **Back to my board** restores your moves and notes.
 
