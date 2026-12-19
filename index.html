@@ -1,0 +1,1324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#faf8f2">
+<title>Meowdoku Solver</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #252b23;
+    --muted: #566050;
+    --line: #d2d7c9;
+    --paper: #faf8f2;
+    --green: #325641;
+    --radius: 9px;
+    font-family: "DM Sans", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+    font-synthesis: none;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { max-width: 1010px; margin: auto; padding: clamp(18px, 4vw, 42px); }
+  header {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 12px 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line);
+  }
+  h1 {
+    margin: 0; font: 500 clamp(36px, 6.6vw, 66px)/1.05 "DM Serif Text", Georgia, serif;
+    letter-spacing: -.065em; color: var(--green);
+  }
+  label, .section-title { display: block; font-size: .82rem; font-weight: 700; margin: 0 0 8px; }
+  button, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  select, .control {
+    border: 1px solid #bdc5b7; border-radius: var(--radius); background: #fffefa;
+    min-height: 42px; padding: 8px 12px; font-weight: 600;
+  }
+  select { width: min(205px, 100%); }
+  .picker-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .import-tip { margin: 5px 0 0; color: var(--muted); font-size: .78rem; }
+  .file-open { white-space: nowrap; }
+  .file-error { margin: 4px 0 0; color: #9b3319; font-size: .85rem; max-width: 320px; }
+  .file-error:empty { display: none; }
+  button:focus-visible, select:focus-visible, input[type="range"]:focus-visible {
+    outline: 3px solid #79451a; outline-offset: 3px; z-index: 4;
+  }
+  button:disabled { opacity: .48; cursor: default; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(208px, 260px); gap: clamp(24px, 5vw, 54px); margin-top: 22px; }
+  .status { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+  h2 { font-size: clamp(1rem, 2.5vw, 1.22rem); margin: 0; }
+  .progress { color: var(--muted); font-size: .86rem; }
+  .board-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .solve { background: var(--green); color: white; border-color: var(--green); }
+  .playback { margin: 12px 0 0 1.3rem; padding: 12px 0; border-block: 1px solid var(--line); }
+  .playback-heading, .transport { display: flex; align-items: center; gap: 8px; }
+  .playback-heading { justify-content: space-between; margin-bottom: 5px; }
+  .playback-heading label { margin: 0; }
+  .step-count { color: var(--muted); font: .82rem ui-monospace, monospace; }
+  .transport .control { min-height: 36px; padding: 4px 10px; }
+  #playback-slider { flex: 1; min-width: 0; height: 36px; margin: 0; accent-color: var(--green); cursor: pointer; }
+  .step-reason { font-size: .88rem; line-height: 1.45; margin: 6px 0 0; }
+  .board-frame { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr); grid-template-rows: 1.4rem 1fr; }
+  .col-labels, .row-labels { display: grid; text-align: center; color: var(--muted); font-size: clamp(.57rem, 1.8vw, .74rem); font-variant-numeric: tabular-nums; }
+  .col-labels { grid-column: 2; align-items: start; grid-template-columns: repeat(var(--n), 1fr); padding: 0 2px; }
+  .row-labels { grid-row: 2; align-items: center; grid-template-rows: repeat(var(--n), 1fr); padding: 2px 2px 2px 0; }
+  .board {
+    display: grid; grid-template-rows: repeat(var(--n), minmax(0, 1fr)); grid-area: 2/2;
+    width: 100%; aspect-ratio: 1; border: 2px solid #273126; background: #273126;
+    container-type: inline-size; user-select: none; -webkit-user-select: none;
+  }
+  .grid-row { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); min-height: 0; }
+  .cell {
+    appearance: none; border-radius: 0; border: 0; border-right: 1px solid #24322340;
+    border-bottom: 1px solid #24322340; padding: 0; position: relative; display: grid;
+    place-items: center; font-weight: 700; line-height: 1; overflow: visible;
+    font-size: 20px; font-size: calc(58cqw / var(--n)); touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .cell.end-col { border-right: 0; }
+  .cell.end-row { border-bottom: 0; }
+  .cell.region-right { border-right: 2px solid #28372a; }
+  .cell.region-bottom { border-bottom: 2px solid #28372a; }
+  .cell:focus-visible { z-index: 2; outline: 3px dashed currentColor; outline-offset: -4px; }
+  @media (hover:hover) { .cell:hover { box-shadow: inset 0 0 0 2px #ffffffb3; z-index: 1; } }
+  .letter {
+    position: absolute; top: 5%; left: 6%; font-size: max(8px, .29em);
+    line-height: 1; font-family: "IBM Plex Mono", ui-monospace, monospace;
+  }
+  .cat { filter: brightness(0); }
+  .cell.light-ink .cat { filter: brightness(0) invert(1); }
+  .cell.fixed .mark { text-decoration: underline; text-decoration-thickness: 2px; }
+  .cell.conflict::after { content: ""; position: absolute; inset: 2px; border: 3px dashed #9e0f17; pointer-events: none; }
+  .cell.hint-target { box-shadow: inset 0 0 0 3px #142720, inset 0 0 0 4px #fff; }
+  .auto-block { font-size: .55em; opacity: .65; }
+  .tools { padding: 5px 0; }
+  .block { border-bottom: 1px solid var(--line); padding-bottom: 17px; margin: 0 0 17px; }
+  .block:last-child { border-bottom: 0; margin-bottom: 0; }
+  .pair { display: flex; gap: 8px; }
+  .pair .control { flex: 1; padding: 8px; }
+  .control[aria-pressed="true"], .primary { background: var(--green); border-color: var(--green); color: white; }
+  .primary { width: 100%; margin-top: 9px; }
+  .instructions, .feedback, details { font-size: .88rem; line-height: 1.5; }
+  .instructions, details { color: var(--muted); }
+  .instructions { margin: 10px 0 0; }
+  .feedback { margin: 9px 0 0; font-weight: 550; }
+  .feedback:empty { margin: 0; }
+  .feedback[data-kind="issue"] { color: #9b3319; }
+  .feedback[data-kind="win"] { color: #28613a; }
+  details { margin-top: 9px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p { margin: 5px 0; }
+  @media (max-width: 690px) {
+    main { max-width: 585px; }
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 15px; }
+    .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+    .block { padding: 0; border: 0; margin: 0; }
+    .hint-tools,.rules { grid-column: 1/-1; border-top: 1px solid var(--line); padding-top: 12px; }
+    header { align-items: center; padding-bottom: 12px; flex-wrap: wrap; }
+    header label { margin-bottom: 3px; }
+    .control, select { font-size: .84rem; }
+  }
+  @media (max-width: 370px) {
+    main { padding: 12px; }
+    header { flex-wrap: wrap; }
+    .pair { gap: 3px; }
+    .pair .control { padding: 4px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Meowdoku Solver</h1>
+    <div>
+      <label for="puzzle">Puzzle</label>
+      <div class="picker-controls">
+        <select id="puzzle"></select>
+        <button id="open-screenshot" class="control solve" type="button">Solve screenshot</button>
+        <input type="file" id="screenshot-file" accept="image/png,image/jpeg,image/webp" hidden>
+        <button id="open-map" class="control file-open" type="button" title="One row per line, using letters A–Z">Load .txt</button>
+        <input type="file" id="map-file" accept=".txt,text/plain" hidden>
+      </div>
+      <p class="import-tip">Choose, paste, or drop a screenshot to solve its color grid.</p>
+      <p id="file-error" class="file-error" role="alert"></p>
+    </div>
+  </header>
+  <div class="layout">
+    <section aria-labelledby="size">
+      <div class="status">
+        <div class="board-heading"><h2 id="size">Puzzle board</h2><span class="progress" id="progress"></span></div>
+        <button class="control solve" id="solve" type="button" aria-controls="playback">Solve</button>
+      </div>
+      <div class="board-frame" id="frame">
+        <div class="col-labels" id="col-labels" aria-hidden="true"></div>
+        <div class="row-labels" id="row-labels" aria-hidden="true"></div>
+        <div id="board" class="board" role="grid" aria-label="Meowdoku cells"></div>
+      </div>
+      <div class="playback" id="playback" hidden>
+        <div class="playback-heading">
+          <label for="playback-slider" id="playback-title">Solution playback</label>
+          <span class="step-count" id="playback-step"></span>
+        </div>
+        <div class="transport">
+          <button type="button" class="control" id="playback-play">Play</button>
+          <button type="button" class="control" id="playback-prev" aria-label="Previous step">‹</button>
+          <input id="playback-slider" type="range" min="0" max="0" step="1" value="0" aria-describedby="playback-reason">
+          <button type="button" class="control" id="playback-next" aria-label="Next step">›</button>
+        </div>
+        <p class="step-reason" id="playback-reason" aria-live="polite"></p>
+      </div>
+    </section>
+    <aside class="tools" aria-label="Puzzle tools and rules">
+      <div class="block">
+        <div class="section-title" id="action-label">Cell action</div>
+        <div class="pair" role="group" aria-labelledby="action-label">
+          <button class="control" id="cat" aria-pressed="true">Place cat</button>
+          <button class="control" id="cross" aria-pressed="false">Mark ×</button>
+        </div>
+        <p class="instructions">Tap a cell to use the selected action. Tap it again to clear. A dot marks a cell blocked by a cat. An × is a saved note.</p>
+      </div>
+      <div class="block">
+        <div class="section-title">Check your work</div>
+        <div class="pair"><button class="control" id="undo">Undo</button><button class="control" id="reset">Reset</button></div>
+        <button class="control primary" id="check">Check board</button>
+        <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+      </div>
+      <div class="block hint-tools">
+        <div class="section-title">Logic hint</div>
+        <div class="pair"><button class="control" id="hint">Next hint</button><button class="control" id="apply-hint" hidden>Apply hint</button></div>
+        <p class="feedback" id="hint-detail" role="status" aria-live="polite"></p>
+      </div>
+      <div class="block rules">
+        <div class="section-title">Rules</div>
+        <p class="instructions">Place one cat in every row, column and colored region. Leave a gap between cats, including diagonally. Letters identify regions.</p>
+        <details><summary>Keyboard controls</summary><p>Arrow keys move between cells. Enter or Space uses the selected action. C places a cat, X marks a cell, and Delete clears it. Ctrl+Z or ⌘Z undoes a move.</p></details>
+      </div>
+    </aside>
+  </div>
+  <noscript>Enable JavaScript to play this puzzle.</noscript>
+</main>
+<script>
+'use strict';
+const boards = [
+  {"name": "Generated · 8 × 8", "rows": ["FDDDDDDD", "DDDDDAAB", "DDGGGGHB", "DDGGGGHH", "DDDHHHHH", "CCDDDHHH", "CCDDDDEH", "DDDDDDDD"],
+   "trace": [
+     {"action": "cat", "targets": [0], "reason": "F occupies only row 1 column 1."},
+     {"action": "cat", "targets": [54], "reason": "E occupies only row 7 column 7."},
+     {"action": "cat", "targets": [13], "reason": "E took column 7, leaving just column 6 for A in row 2."},
+     {"action": "cat", "targets": [23], "reason": "Row 2 is filled, leaving B with only its row 3 candidate."},
+     {"action": "cat", "targets": [41], "reason": "F removed column 1 and E filled row 7, leaving only row 6 column 2 in C."},
+     {"action": "cross", "targets": [27, 28], "reason": "Row 5 must use column 4 or 5. Both of those candidates touch each of the row 4 cells in columns 4 and 5."},
+     {"action": "cat", "targets": [26], "reason": "The two crosses in row 4 left column 3 as its sole candidate."},
+     {"action": "cat", "targets": [36], "reason": "The cat at row 4 column 3 excludes row 5 column 4 diagonally, leaving row 5 column 5."},
+     {"action": "cat", "targets": [59], "reason": "Column 4 is the only unused column and the only candidate in row 8."}
+   ]},
+  {"name": "Generated · 5 × 5", "rows": ["CCCBB", "CCDBB", "EDDBB", "DDDBB", "DDBBA"],
+   "trace": [
+     {"action": "cat", "targets": [10], "reason": "Color E occupies only row 3 column 1."},
+     {"action": "cat", "targets": [24], "reason": "Color A occupies only row 5 column 5."},
+     {"action": "cat", "targets": [17], "reason": "Row 4 has only column 3 remaining."},
+     {"action": "cat", "targets": [8], "reason": "Row 2 has only column 4 remaining."},
+     {"action": "cat", "targets": [1], "reason": "Row 1 has only column 2 remaining."}
+   ]},
+  {"name": "Generated · 7 × 7", "rows": ["FFGEEEE", "FFGEEEE", "FFFAAEC", "FFFAAAF", "FDFFAFF", "FFFFBFF", "FFFFFFF"],
+   "trace": [
+     {"action": "cat", "targets": [20], "reason": "Color C occupies only row 3 column 7."},
+     {"action": "cat", "targets": [39], "reason": "Color B occupies only row 6 column 5."},
+     {"action": "cat", "targets": [5], "reason": "The cat in row 6 column 5 removes row 5 and row 7 from column 6, leaving only row 1."},
+     {"action": "cat", "targets": [9], "reason": "Filling row 1 removed its G cell, so G must occupy row 2 column 3."},
+     {"action": "cat", "targets": [24], "reason": "Column 4 has a single remaining candidate in row 4."},
+     {"action": "cat", "targets": [29], "reason": "Color D occupies only row 5 column 2."},
+     {"action": "cat", "targets": [42], "reason": "Row 7 has only column 1 remaining."}
+   ]},
+  {"name": "Generated · 9 × 9", "rows": ["AAAAHHBGG", "AAAABBBGG", "AEEAAAGGG", "AAAAAAAGG", "CADDGAGGG", "DDDDGGGGG", "DDDDGGGGG", "DDDDGFFFG", "IIDDDFFFG"],
+   "trace": [
+     {"action": "cat", "targets": [36], "reason": "Color C has only one cell."},
+     {"action": "cat", "targets": [73], "reason": "The cat in column 1 leaves only row 9 column 2 for color I."},
+     {"action": "cat", "targets": [20], "reason": "Color E lost its column 2 candidate to the cat in row 9."},
+     {"action": "cross", "targets": [3, 6, 7, 8], "reason": "All H cells are in row 1, so every other color in that row is excluded."},
+     {"action": "cross", "targets": [13, 14], "reason": "Both remaining H cells in row 1 touch both of these row 2 cells."},
+     {"action": "cat", "targets": [15], "reason": "Only row 2 column 7 remains in color B."},
+     {"action": "cat", "targets": [4], "reason": "The cat in row 2 column 7 touches the H cell in column 6, leaving column 5."},
+     {"action": "cat", "targets": [32], "reason": "Color A has only row 4 column 6 left."},
+     {"action": "cat", "targets": [70], "reason": "The cat in column 6 leaves only row 8 column 8 for color F."},
+     {"action": "cat", "targets": [53], "reason": "Color G has one candidate, in row 6 column 9."},
+     {"action": "cat", "targets": [57], "reason": "Row 7 has only column 4 left, also the last D cell."}
+   ]},
+  {"name": "Two-case deduction · 7 × 7", "rows": ["EDDGGFF", "EEDDFFF", "AEDFFFF", "AEDAFFF", "AEEAFFF", "AEAABFF", "AAAABFC"], "playbackTitle": "Worked example",
+   "trace": [
+     {"action": "cat", "targets": [48], "reason": "Region C consists of a single square. Place its cat at r7c7."},
+     {"action": "cat", "targets": [39], "reason": "The cat at r7c7 fills row 7, leaving r6c5 as the only square in region B."},
+     {"action": "cat", "targets": [3], "reason": "The cat at r6c5 fills column 5. Region G can now use only r1c4."},
+     {"action": "cross", "targets": [7, 30], "reason": "Every available square in column 2 belongs to E. Its cat must use that column, so cross out the E squares at r2c1 and r5c3."},
+     {"action": "cross", "targets": [22], "reason": "Column 1 needs a cat at r3c1, r4c1 or r5c1. A cat at r4c2 would block all three, so cross out r4c2."},
+     {"action": "cross", "targets": [15], "reason": "Region D needs a cat at r3c3 or r4c3. A cat at r3c2 would block both, so cross out r3c2."},
+     {"action": "cross", "targets": [21], "reason": "Row 5 needs a cat at r5c1 or r5c2. A cat at r4c1 would block both, so cross out r4c1."},
+     {"action": "cross", "targets": [16], "reason": "E has two choices. At r2c2 its cat would touch r3c3. At r5c2 it would rule out r5c1, forcing A into r3c1 and filling row 3. Both cases rule out r3c3."},
+     {"action": "cat", "targets": [23], "reason": "Region D has only r4c3 left. Place its cat there."},
+     {"action": "cat", "targets": [8], "reason": "The D cat touches r5c2, leaving r2c2 as the only square for E."},
+     {"action": "cat", "targets": [28], "reason": "The E cat touches r3c1, leaving r5c1 as the only available square in column 1."},
+     {"action": "cat", "targets": [19], "reason": "Rows 2 and 4 are filled. Column 6 has only r3c6 left."}
+   ]},
+  {"name": "Final challenge · 14 × 14", "rows": ["DDDDDDDDDDDHHH", "DDDDCDDLHHHHHD", "FFFDCCDLDHHDDD", "DFFCCDDDDDHDJJ", "DAFACDEEEDDDDJ", "DAAAADEEDDDMMJ", "DAAAEEEDDDMMKK", "DADDEDEEIDDMKK", "DDDDDDDEIDDMDK", "DDNDBDDIIIDMDD", "DDNDBDDDDIDDDD", "DNNDBDBBDDDGGD", "DNDDBDBDDGGGDD", "NNDDBBBBGGGGGG"]}
+];
+const bundledBoardCount = boards.length;
+
+const get = id => document.getElementById(id);
+const puzzle = get('puzzle');
+const board = get('board');
+const progress = get('progress');
+const feedback = get('feedback');
+const palette = ['#f0c260','#a6cfbe','#cdabd9','#a9c7e9','#eea891','#c2d58b',
+                 '#e8acc7','#9ad3d3','#c3b5a2','#bbc0e6','#d7cf8d','#c5c7cd','#df9466','#81b6df','#ad89bc','#76b490'];
+const sessions = new Map();
+let current = 0;
+let mode = 'cat';
+let selectedCell = 0;
+let cells = [];
+let issues = new Set();
+let pendingHint = null;
+let hintVersion = 0;
+let solveJob = null;
+let playTimer = null;
+let importVersion = 0;
+
+function state() { return sessions.get(current); }
+function spec() { return boards[current]; }
+
+function makeSession(data) {
+  const n = data.rows.length;
+  const index = ([r,c]) => (r-1)*n+c-1;
+  const fixed = new Set((data.fixed || []).map(index));
+  const initial = Array(n*n).fill('');
+  for (const cell of data.marks || []) initial[index(cell)] = 'cross';
+  for (const i of fixed) initial[i] = 'cat';
+  return {initial, values: initial.slice(), history: [], fixed, playback: null};
+}
+
+function lightInk(hex) {
+  const normalized = hex.replace('#','');
+  const values = [0,2,4].map(i => {
+    const s = parseInt(normalized.slice(i,i+2),16)/255;
+    return s <= .04045 ? s/12.92 : ((s+.055)/1.055)**2.4;
+  });
+  return values[0]*.2126 + values[1]*.7152 + values[2]*.0722 < .18;
+}
+
+function switchBoard(index) {
+  importVersion++;
+  get('file-error').textContent = '';
+  solveJob = null;
+  stopPlaying();
+  current = index;
+  const data = spec();
+  const n = data.rows.length;
+  if (!sessions.has(index)) sessions.set(index,makeSession(data));
+  const labels = Array.from(new Set(data.rows.join(''))).sort();
+  const colors = data.colors || {};
+  const paletteByLabel = Object.fromEntries(labels.map((label,i) => [label,colors[label] || palette[i % palette.length]]));
+  get('frame').style.setProperty('--n',n);
+  get('size').textContent = n + ' × ' + n + ' board';
+  for (const id of ['col-labels','row-labels']) {
+    get(id).replaceChildren(...Array.from({length:n}, (_,i) => {
+      const label = document.createElement('span'); label.textContent = i+1; return label;
+    }));
+  }
+  board.replaceChildren();
+  board.setAttribute('aria-rowcount',n);
+  board.setAttribute('aria-colcount',n);
+  selectedCell = 0;
+  cells = [];
+  for (let r=0; r<n; r++) {
+    const row = document.createElement('div');
+    row.className = 'grid-row'; row.setAttribute('role','row');
+    for (let c=0; c<n; c++) {
+      const region = data.rows[r][c];
+      const cell = document.createElement('button');
+      cell.type = 'button'; cell.className = 'cell'; cell.dataset.index = r*n+c;
+      cell.setAttribute('role','gridcell');
+      cell.setAttribute('aria-rowindex',r+1); cell.setAttribute('aria-colindex',c+1);
+      const color = paletteByLabel[region];
+      cell.style.backgroundColor = color;
+      if (lightInk(color)) { cell.classList.add('light-ink'); cell.style.color = '#fff'; }
+      if (r===n-1) cell.classList.add('end-row');
+      else if (data.rows[r+1][c]!==region) cell.classList.add('region-bottom');
+      if (c===n-1) cell.classList.add('end-col');
+      else if (data.rows[r][c+1]!==region) cell.classList.add('region-right');
+      const letter = document.createElement('span');
+      letter.className = 'letter'; letter.textContent = region;
+      const mark = document.createElement('span'); mark.className = 'mark';
+      cell.append(letter,mark); cells.push(cell); row.append(cell);
+    }
+    board.append(row);
+  }
+  clearCheck();
+  paint();
+}
+
+function clearCheck() {
+  feedback.textContent = ''; feedback.dataset.kind = ''; issues = new Set();
+  hintVersion++; pendingHint = null; get('apply-hint').hidden = true;
+  get('hint-detail').textContent = '';
+}
+
+function paint() {
+  const session = state();
+  const {fixed,history,initial,playback} = session;
+  const frame = playback?.frames[playback.index];
+  const values = frame ? frame.values : session.values;
+  const readOnly = Boolean(frame || solveJob);
+  const {rows} = spec();
+  const n = rows.length;
+  const {blocked} = candidateBoard(rows,values);
+  const highlights = new Set(frame?.targets || pendingHint?.targets || []);
+  for (const [i,cell] of cells.entries()) {
+    const r = Math.floor(i/n), c = i%n, value = values[i];
+    const mark = cell.lastElementChild;
+    const auto = !value && blocked.has(i);
+    mark.className = value==='cat' ? 'mark cat' : auto ? 'mark auto-block' : 'mark';
+    mark.textContent = value==='cat' ? '🐈' : value==='cross' ? '×' : auto ? '•' : '';
+    cell.classList.toggle('hint-target',highlights.has(i));
+    cell.classList.toggle('conflict',issues.has(i));
+    cell.classList.toggle('fixed',fixed.has(i));
+    cell.tabIndex = i===selectedCell ? 0 : -1;
+    let text = 'Row '+(r+1)+', column '+(c+1)+', region '+rows[r][c]+', '+(value || (auto?'blocked by a cat':'empty'));
+    if (highlights.has(i)) text += frame ? ', changed this step' : ', hint target';
+    if (fixed.has(i)) text += ', fixed';
+    if (issues.has(i)) text += ', conflicts with another cat';
+    cell.setAttribute('aria-label',text);
+  }
+  progress.textContent = values.filter(v => v==='cat').length+' / '+n+' cats';
+  board.setAttribute('aria-readonly', String(readOnly));
+  for (const id of ['cat','cross','check','hint','apply-hint']) get(id).disabled = readOnly;
+  get('undo').disabled = readOnly || !history.length;
+  get('reset').disabled = readOnly || values.every((v,i) => v===initial[i]);
+  get('solve').textContent = solveJob ? 'Cancel' : playback ? 'Back to my board' : 'Solve';
+  get('solve').setAttribute('aria-expanded',String(Boolean(playback)));
+  get('playback').hidden = !playback;
+  if (playback) {
+    const last = playback.frames.length-1, at = playback.index;
+    const position = 'Step '+at+' of '+last;
+    get('playback-step').textContent = position;
+    get('playback-title').textContent = playback.title;
+    const slider = get('playback-slider');
+    slider.max = String(last); slider.value = String(at); slider.disabled = !last;
+    slider.setAttribute('aria-valuetext',position);
+    get('playback-prev').disabled = at===0;
+    get('playback-next').disabled = at===last;
+    get('playback-play').disabled = !last;
+    get('playback-play').textContent = playTimer !== null ? 'Pause' : at===last ? 'Replay' : 'Play';
+    get('playback-reason').textContent = (at===last ? 'Solved. ' : '')+frame.reason;
+  }
+}
+
+function edit(i,action) {
+  const s = state();
+  if (s.playback || solveJob) return;
+  if (s.fixed.has(i)) { feedback.textContent = 'This cat is a fixed clue.'; return; }
+  const next = s.values[i]===action ? '' : action;
+  if (s.values[i]===next) return;
+  s.history.push(s.values.slice());
+  s.values[i] = next;
+  clearCheck(); paint();
+}
+
+function undo() {
+  const s = state();
+  if (!s.history.length || s.playback || solveJob) return;
+  s.values = s.history.pop();
+  clearCheck(); paint();
+}
+
+function focusCell(i) {
+  cells[selectedCell].tabIndex = -1; selectedCell = i;
+  cells[i].tabIndex = 0; cells[i].focus();
+}
+
+function check(rows,values) {
+  const n = rows.length;
+  const cats = [];
+  for (const [i,value] of values.entries()) if (value==='cat') cats.push(i);
+  const conflicts = new Set();
+  let example = '';
+  for (let a=0; a<cats.length; a++) {
+    const i = cats[a], r = Math.floor(i/n), c = i%n;
+    for (let b=a+1; b<cats.length; b++) {
+      const j = cats[b], rr = Math.floor(j/n), cc = j%n;
+      let reason = '';
+      if (r===rr) reason = 'Two cats share row '+(r+1)+'.';
+      else if (c===cc) reason = 'Two cats share column '+(c+1)+'.';
+      else if (rows[r][c]===rows[rr][cc]) reason = 'Two cats share region '+rows[r][c]+'.';
+      else if (Math.abs(r-rr)<=1 && Math.abs(c-cc)<=1) reason = 'Cats at r'+(r+1)+'c'+(c+1)+' and r'+(rr+1)+'c'+(cc+1)+' touch.';
+      if (reason) { conflicts.add(i); conflicts.add(j); if (!example) example = reason; }
+    }
+  }
+  if (conflicts.size) return {conflicts,kind:'issue',message:example+' Conflicting cats have a dashed border.'};
+  if (cats.length===n) return {conflicts,kind:'win',message:'Solved! Every row, column and region has one cat.'};
+  const left = n-cats.length;
+  return {conflicts,kind:'partial',message:'Your current cats obey the rules. Place '+left+' more '+(left===1?'cat.':'cats.')};
+}
+
+function incompatible(rows,i,j) {
+  if (i===j) return false;
+  const n=rows.length, r=Math.floor(i/n), c=i%n, rr=Math.floor(j/n), cc=j%n;
+  return r===rr || c===cc || rows[r][c]===rows[rr][cc] || (Math.abs(r-rr)===1 && Math.abs(c-cc)===1);
+}
+
+function candidateBoard(rows,values) {
+  const n=rows.length, cats=[], candidates=[], blocked=new Set(), groups=new Map();
+  const unitOf=values.map((value,i) => {
+    const r=Math.floor(i/n), c=i%n;
+    return ['row '+(r+1),'column '+(c+1),'region '+rows[r][c]];
+  });
+  for (const [i,value] of values.entries()) {
+    if (value==='cat') cats.push(i);
+    for (const [family,name] of unitOf[i].entries()) {
+      if (!groups.has(name)) groups.set(name,{name,family,cells:[],filled:false});
+      if (value==='cat') groups.get(name).filled = true;
+    }
+  }
+  for (const [i,value] of values.entries()) {
+    if (cats.some(j=>incompatible(rows,i,j))) blocked.add(i);
+    if (value || blocked.has(i)) continue;
+    candidates.push(i);
+    for (const name of unitOf[i]) groups.get(name).cells.push(i);
+  }
+  const active = Array.from(groups.values()).filter(group=>!group.filled);
+  return {blocked,groups,active,candidates,unitOf};
+}
+
+function coordinates(i,n) { return 'r'+(Math.floor(i/n)+1)+'c'+(i%n+1); }
+
+function narrowToUnits(model,sources) {
+  // Each source needs a different cat. K sources confined to K target units
+  // occupy all of their capacity, so candidates in other sources can be crossed.
+  const sourceCells = new Set(sources.flatMap(s=>s.cells));
+  for (let family=0; family<3; family++) {
+    if (family===sources[0].family) continue;
+    const targetNames = new Set([...sourceCells].map(i=>model.unitOf[i][family]));
+    if (targetNames.size !== sources.length) continue;
+    const targets = [...targetNames].flatMap(name=>model.groups.get(name).cells).filter(i=>!sourceCells.has(i));
+    if (!targets.length) continue;
+    const from = sources.map(s=>s.name).join(', '), to = [...targetNames].join(', ');
+    const reason = sources.length===1 ?
+      'Every candidate in '+from+' lies in '+to+'. Its cat must occupy that unit, so cross the other cells there.' :
+      'The '+sources.length+' cats in '+from+' can only occupy '+to+'. Each of those units needs one of these cats, so cross its candidates outside the named sources.';
+    return {rule:sources.length===1?'lock':'hall',action:'cross',targets,reason};
+  }
+  return null;
+}
+
+function nextHint(rows,values) {
+  const verdict = check(rows,values);
+  if (verdict.kind!=='partial') return {message:verdict.message,conflicts:verdict.conflicts};
+  const model = candidateBoard(rows,values);
+  const {active,candidates} = model, n=rows.length;
+  const empty = active.find(group=>!group.cells.length);
+  if (empty) return {dead:true,message:'No possible cat remains in '+empty.name+'. Review the cats and × marks, or undo a move.'};
+  const single = active.find(group=>group.cells.length===1);
+  if (single) {
+    const i = single.cells[0];
+    return {rule:'single',action:'cat',targets:[i],reason:'Only '+coordinates(i,n)+' remains in '+single.name+'. Place its cat there.'};
+  }
+  for (const source of active) {
+    const hint = narrowToUnits(model,[source]);
+    if (hint) return hint;
+  }
+  for (const source of active) {
+    const targets = candidates.filter(i=>source.cells.every(j=>incompatible(rows,i,j)));
+    if (targets.length) return {rule:'common',action:'cross',targets,
+      reason:'A cat on any highlighted cell would block every candidate in '+source.name+'. Cross the highlighted cells to leave room for its cat.'};
+  }
+  for (const count of [2,3]) {
+    for (let family=0; family<3; family++) {
+      const units = active.filter(group=>group.family===family);
+      for (let a=0; a<units.length; a++) {
+        for (let b=a+1; b<units.length; b++) {
+          if (count===2) {
+            const hint = narrowToUnits(model,[units[a],units[b]]);
+            if (hint) return hint;
+          } else {
+            for (let c=b+1; c<units.length; c++) {
+              const hint = narrowToUnits(model,[units[a],units[b],units[c]]);
+              if (hint) return hint;
+            }
+          }
+        }
+      }
+    }
+  }
+  return {model,message:'These logic rules found no further forced move from the current cats and × marks.'};
+}
+
+// At a baseline stall, look for a larger reservation, then for a cell that
+// conflicts with every compatible assignment to a pair or triple of units.
+async function supportHint(rows,model,pause) {
+  const n=rows.length;
+  if (n>16) return null;
+  const families=[0,1,2].map(f=>model.active.filter(g=>g.family===f));
+  const subsetSize=new Uint8Array(1<<families[0].length);
+  for (let bits=1;bits<subsetSize.length;bits++) subsetSize[bits]=1+subsetSize[bits&(bits-1)];
+  for (const sources of families) {
+    if (sources.length<8) continue;
+    for (const destinations of families) {
+      if (sources===destinations) continue;
+      const family=destinations[0].family;
+      const flags=new Map(destinations.map((g,j)=>[g.name,1<<j]));
+      const projections=sources.map(g=>g.cells.reduce((bits,i)=>bits|flags.get(model.unitOf[i][family]),0));
+      const unions=new Uint16Array(1<<sources.length);
+      for (let bits=1;bits<unions.length;bits++) {
+        if ((bits&2047)===0) await pause();
+        const first=31-Math.clz32(bits&-bits);
+        const targets=unions[bits]=unions[bits&(bits-1)]|projections[first];
+        const count=subsetSize[bits];
+        // The complementary reservation has the same force in reverse.
+        if (count<4 || count>sources.length/2 || subsetSize[targets]!==count) continue;
+        const hint=narrowToUnits(model,sources.filter((g,j)=>bits&(1<<j)));
+        if (hint) return hint;
+      }
+    }
+  }
+  const {candidates}=model;
+  const flags=Array.from({length:n*n},(_,i)=>1n<<BigInt(i));
+  const all=candidates.reduce((bits,i)=>bits|flags[i],0n);
+  const peers=Array(n*n).fill(0n);
+  for (let a=0;a<candidates.length;a++) {
+    const i=candidates[a];
+    for (let b=a+1;b<candidates.length;b++) {
+      const j=candidates[b];
+      if (incompatible(rows,i,j)) { peers[i]|=flags[j]; peers[j]|=flags[i]; }
+    }
+    if ((a&31)===31) await pause();
+  }
+  function covered(first,second,third) {
+    let bad=all, count=0;
+    for (const i of first.cells) {
+      for (const j of second.cells) {
+        if (peers[i]&flags[j]) continue;
+        const blocked=peers[i]|peers[j];
+        if (third) {
+          for (const k of third.cells) {
+            if (blocked&flags[k]) continue;
+            count++;
+            bad&=blocked|peers[k];
+            if (!bad) return null;
+          }
+        } else {
+          count++;
+          bad&=blocked;
+          if (!bad) return null;
+        }
+      }
+    }
+    const names=[first,second,third].filter(Boolean).map(g=>g.name).join(', ');
+    const rule=third?'triple':'pair';
+    if (!count) return {dead:true,message:'No compatible cat placements remain for '+names+'. Review the cats and × marks.'};
+    const targets=candidates.filter(i=>bad&flags[i]);
+    const choices=rule+(count===1?'':'s');
+    return {rule,action:'cross',targets,reason:'There '+(count===1?'is ':'are ')+count+' compatible '+choices+' of cat positions for '+names+'. Every highlighted cell conflicts with at least one cat in every '+rule+', so cross it.'};
+  }
+  let scanned=0;
+  for (const size of [2,3]) {
+    for (const units of families) {
+      for (let a=0;a<units.length;a++) {
+        for (let b=a+1;b<units.length;b++) {
+          const first=units[a], second=units[b];
+          if (size===2) {
+            const hint=covered(first,second,null);
+            if (hint) return hint;
+          } else {
+            for (let c=b+1;c<units.length;c++) {
+              const third=units[c];
+              if (first.cells.length*second.cells.length*third.cells.length>216) continue;
+              const hint=covered(first,second,third);
+              if (hint) return hint;
+            }
+          }
+          if ((++scanned&15)===0) await pause();
+        }
+      }
+    }
+  }
+  return null;
+}
+
+// Each trial places one hypothetical cat and runs a finite deduction closure.
+// The real board changes only when a trial empties an entire required unit.
+async function probeHint(rows,model,pause) {
+  const n=rows.length;
+  if (n>16) return null;
+  const {candidates,unitOf}=model;
+  const flags=Array.from({length:n*n},(_,i)=>1n<<BigInt(i));
+  const indexOf=new Map(candidates.map(i=>[flags[i],i]));
+  const maskOf=cells=>cells.reduce((bits,i)=>bits|flags[i],0n);
+  const all=maskOf(candidates);
+  const families=[0,1,2].map(f=>model.active.filter(g=>g.family===f).map((g,j)=>({
+    name:g.name,cells:g.cells,mask:maskOf(g.cells),unitBit:1<<j
+  })));
+  const units=families.flat(), byName=new Map(units.map(g=>[g.name,g]));
+  const memberships=Array(n*n), peers=Array(n*n).fill(0n);
+  for (const i of candidates) {
+    const groups=unitOf[i].map(name=>byName.get(name));
+    memberships[i]=groups.map(g=>g.unitBit);
+    let blocked=groups.reduce((bits,g)=>bits|g.mask,0n);
+    const r=Math.floor(i/n), c=i%n;
+    for (const rr of [r-1,r+1]) for (const cc of [c-1,c+1]) {
+      if (rr>=0 && rr<n && cc>=0 && cc<n) blocked|=flags[rr*n+cc];
+    }
+    peers[i]=blocked&~flags[i];
+  }
+  const popcount=new Uint8Array(1<<families[0].length);
+  for (let i=1;i<popcount.length;i++) popcount[i]=1+popcount[i&(i-1)];
+
+  function smallReservation(possible,cats) {
+    for (let src=0;src<3;src++) {
+      const active=families[src].filter(g=>!(g.mask&cats));
+      for (let dst=0;dst<3;dst++) {
+        if (src===dst) continue;
+        const domains=active.map(g=>{
+          let bits=0;
+          for (const i of g.cells) if (possible&flags[i]) bits|=memberships[i][dst];
+          return bits;
+        });
+        function outside(bits,sourceMask) {
+          let reserved=0n;
+          while (bits) {
+            reserved|=families[dst][31-Math.clz32(bits&-bits)].mask;
+            bits&=bits-1;
+          }
+          return possible&reserved&~sourceMask;
+        }
+        for (let a=0;a<active.length;a++) {
+          const first=domains[a], one=active[a].mask;
+          if (popcount[first]>3) continue;
+          let removed=popcount[first]===1?outside(first,one):0n;
+          if (removed) return removed;
+          for (let b=a+1;b<active.length;b++) {
+            const pair=first|domains[b], two=one|active[b].mask;
+            if (popcount[pair]>3) continue;
+            removed=popcount[pair]===2?outside(pair,two):0n;
+            if (removed) return removed;
+            for (let c=b+1;c<active.length;c++) {
+              const triple=pair|domains[c];
+              if (popcount[triple]!==3) continue;
+              removed=outside(triple,two|active[c].mask);
+              if (removed) return removed;
+            }
+          }
+        }
+      }
+    }
+    return 0n;
+  }
+  async function deadUnit(assumed,full) {
+    let possible=all&~peers[assumed], cats=flags[assumed];
+    for (;;) {
+      await pause();
+      let forced=0n;
+      for (const group of units) {
+        const live=possible&group.mask;
+        if (!live) return group.name;
+        if (!(live&(live-1n)) && !(live&cats)) forced=live;
+      }
+      if (forced) {
+        cats|=forced;
+        possible&=~peers[indexOf.get(forced)];
+        continue;
+      }
+      let removed=0n;
+      for (const group of units) {
+        if (group.mask&cats) continue;
+        let blocked=possible;
+        for (const i of group.cells) {
+          if (possible&flags[i]) blocked&=peers[i];
+          if (!blocked) break;
+        }
+        removed|=blocked;
+      }
+      if (!removed && full) removed=smallReservation(possible,cats);
+      if (!removed) return null;
+      possible&=~removed;
+    }
+  }
+  for (const full of [false,true]) {
+    for (const i of candidates) {
+      const empty=await deadUnit(i,full);
+      if (!empty) continue;
+      const methods=full?'forced cats, shared conflicts, and reservations of up to three units':'forced cats and shared conflicts';
+      return {rule:full?'probe':'probe1',action:'cross',targets:[i],reason:'Suppose '+coordinates(i,n)+' held a cat. Following '+methods+' leaves '+empty+' without a place for its cat. Cross '+coordinates(i,n)+'.'};
+    }
+  }
+  return null;
+}
+
+async function liveHint(rows,values,isCancelled=()=>false) {
+  const baseline = nextHint(rows,values);
+  if (!baseline.model || rows.length>16) return baseline;
+  let deadline = Date.now()+12;
+  async function pause() {
+    if (Date.now()>=deadline) {
+      await new Promise(resolve=>setTimeout(resolve,0));
+      deadline = Date.now()+12;
+    }
+    if (isCancelled()) throw new DOMException('Hint cancelled','AbortError');
+  }
+  const supported = await supportHint(rows,baseline.model,pause);
+  return supported || await probeHint(rows,baseline.model,pause) || baseline;
+}
+
+async function requestHint() {
+  clearCheck();
+  const version = hintVersion;
+  get('hint-detail').textContent = 'Checking deductions…';
+  let result;
+  try {
+    result = await liveHint(spec().rows,state().values,()=>version!==hintVersion);
+  } catch (error) {
+    if (error.name==='AbortError') return;
+    throw error;
+  }
+  if (version!==hintVersion) return;
+  let text = result.message;
+  if (result.action) {
+    pendingHint = result;
+    const targets = result.targets;
+    const locations = targets.slice(0,4).map(i=>coordinates(i,spec().rows.length)).join(', ');
+    const more = targets.length>4 ? ' and '+(targets.length-4)+' more' : '';
+    text = 'Given your current cats and × marks, '+result.reason[0].toLowerCase()+result.reason.slice(1);
+    if (result.action==='cross') text += ' Mark '+locations+more+'.';
+    get('apply-hint').hidden = false;
+  }
+  if (result.conflicts) issues = result.conflicts;
+  get('hint-detail').textContent = text; paint();
+}
+
+function applyHint() {
+  if (!pendingHint) return;
+  // Every edit and board change clears the pending proof.
+  const s = state(), hint = pendingHint;
+  s.history.push(s.values.slice());
+  for (const i of hint.targets) s.values[i] = hint.action;
+  clearCheck(); paint();
+  const result = check(spec().rows,s.values);
+  feedback.textContent = result.kind==='win' ? result.message :
+    hint.action==='cat' ? 'Cat placed at '+coordinates(hint.targets[0],spec().rows.length)+'.' :
+    hint.targets.length+' '+(hint.targets.length===1?'cell marked.':'cells marked.');
+  feedback.dataset.kind = result.kind;
+}
+
+async function findCompletion(rows, values, isCancelled = () => false) {
+  const n = rows.length;
+  const regions = new Map([...new Set(rows.join(''))].map((label, i) => [label, i]));
+  const groups = Array.from({length: 3 * n}, () => []);
+  const occupied = new Uint8Array(groups.length);
+  const catColumn = Array(n).fill(null);
+  const fixed = [];
+  const path = [];
+
+  for (let i = 0; i < values.length; i++) {
+    if (values[i] === 'cross') continue;
+    const row = Math.floor(i / n), col = i % n;
+    const units = [row, n + col, 2 * n + regions.get(rows[row][col])];
+    const cell = {i, row, col, units};
+    for (const u of units) groups[u].push(cell);
+    if (values[i] === 'cat') fixed.push(cell);
+  }
+
+  function available(cell) {
+    if (cell.units.some(u => occupied[u])) return false;
+    const above = catColumn[cell.row - 1], below = catColumn[cell.row + 1];
+    return !(above != null && Math.abs(above - cell.col) === 1)
+        && !(below != null && Math.abs(below - cell.col) === 1);
+  }
+  function occupy(cell, enabled) {
+    for (const u of cell.units) occupied[u] = enabled ? 1 : 0;
+    catColumn[cell.row] = enabled ? cell.col : null;
+  }
+  function checkCancelled() {
+    if (isCancelled()) throw new DOMException('Solve cancelled', 'AbortError');
+  }
+
+  checkCancelled();
+  for (const cat of fixed) {
+    if (!available(cat)) return null;
+    occupy(cat, true);
+  }
+  let deadline = Date.now() + 12;
+  async function search() {
+    if (Date.now() >= deadline) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      checkCancelled();
+      deadline = Date.now() + 12;
+    }
+    // Try the tightest unsatisfied row, column or region first.
+    let best = null;
+    for (let u = 0; u < groups.length; u++) {
+      if (occupied[u]) continue;
+      const choices = [];
+      for (const cell of groups[u]) {
+        if (available(cell)) choices.push(cell);
+        if (best && choices.length >= best.length) break;
+      }
+      if (!choices.length) return false;
+      if (!best || choices.length < best.length) best = choices;
+    }
+    if (!best) return true;
+    for (const cell of best) {
+      occupy(cell, true);
+      path.push(cell.i);
+      if (await search()) return true;
+      path.pop();
+      occupy(cell, false);
+    }
+    return false;
+  }
+  return await search() ? path : null;
+}
+
+async function buildPlayback(rows,start,trace,isCancelled,traceTitle='Worked solution') {
+  let values = start.slice();
+  const frames = [{values, targets: [], reason: 'Starting position.'}];
+  function append(move) {
+    const targets = move.targets.filter(i => values[i] !== move.action);
+    if (!targets.length) return;
+    values = values.slice();
+    for (const i of targets) values[i] = move.action;
+    frames.push({values, targets, reason: move.reason});
+  }
+  if (trace) {
+    for (const move of trace) append(move);
+  } else {
+    let deadline = Date.now()+12;
+    while (check(rows,values).kind==='partial') {
+      if (Date.now()>=deadline) {
+        await new Promise(resolve => setTimeout(resolve,0));
+        if (isCancelled()) return null;
+        deadline = Date.now()+12;
+      }
+      const hint = await liveHint(rows,values,isCancelled);
+      if (isCancelled() || hint.dead) return null;
+      if (hint.action) {
+        append(hint);
+        continue;
+      }
+      const completion = await findCompletion(rows,values,isCancelled);
+      if (!completion) return null;
+      for (const i of completion) {
+        append({action:'cat', targets:[i], reason:'Search found a valid completion with a cat at '+coordinates(i,rows.length)+'.'});
+      }
+      break;
+    }
+  }
+  if (check(rows,values).kind!=='win') return null;
+  return {frames,index:frames.length-1,title:trace?traceTitle:'Solver playback'};
+}
+
+async function toggleSolve({fromStart=false}={}) {
+  const s = state();
+  stopPlaying();
+  clearCheck();
+  if (!fromStart && (solveJob || s.playback)) {
+    solveJob = null; s.playback = null; paint(); return;
+  }
+  s.playback = null;
+  const rows = spec().rows;
+  const values = fromStart ? s.initial : s.values;
+  const verdict = check(rows,values);
+  if (verdict.kind==='issue') {
+    feedback.textContent = verdict.message; feedback.dataset.kind = 'issue';
+    issues = verdict.conflicts; paint(); return;
+  }
+  const start = verdict.kind==='win' ? s.initial : values;
+  const trace = start.every((v,i)=>v===s.initial[i]) ? spec().trace : null;
+  const token = {};
+  solveJob = token;
+  feedback.textContent = 'Solving…';
+  paint();
+  try {
+    await new Promise(resolve=>setTimeout(resolve,0));
+    if (solveJob!==token) return;
+    const playback = await buildPlayback(rows,start,trace,()=>solveJob!==token,spec().playbackTitle);
+    if (solveJob!==token) return;
+    if (playback) {
+      s.playback = playback;
+      feedback.textContent = '';
+    } else {
+      feedback.textContent = 'No solution fits this position. Review the cats and × marks, or reset the board.';
+      feedback.dataset.kind = 'issue';
+    }
+  } catch (error) {
+    if (solveJob===token) {
+      feedback.textContent = 'Could not build the solution playback.';
+      feedback.dataset.kind = 'issue';
+      console.error(error);
+    }
+  } finally {
+    if (solveJob===token) { solveJob = null; paint(); }
+  }
+}
+
+function stopPlaying() {
+  if (playTimer !== null) clearInterval(playTimer);
+  playTimer = null;
+}
+
+function seekStep(index) {
+  stopPlaying();
+  const playback = state().playback;
+  if (!playback) return;
+  playback.index = Math.max(0,Math.min(index,playback.frames.length-1));
+  paint();
+}
+
+function togglePlay() {
+  const playback = state().playback;
+  if (!playback || playback.frames.length<2) return;
+  if (playTimer !== null) {
+    stopPlaying(); paint(); return;
+  }
+  const last = playback.frames.length-1;
+  if (playback.index===last) playback.index = 0;
+  playTimer = setInterval(()=>{
+    playback.index++;
+    if (playback.index===last) stopPlaying();
+    paint();
+  },1000);
+  paint();
+}
+
+function changeMode(next) {
+  mode = next;
+  for (const id of ['cat','cross']) get(id).setAttribute('aria-pressed',String(mode===id));
+}
+
+function parseMap(text) {
+  const rows = text.replace(/^\uFEFF/,'').replace(/(?:\r\n?|\n)+$/,'').split(/\r\n?|\n/);
+  const n = rows.length;
+  if (!rows.every(row => row.length===n)) throw new Error('The map must be square, with one row per line.');
+  if (rows.some(row => /[^A-Z]/.test(row))) throw new Error('Use one letter A–Z per cell, with no spaces.');
+  if (new Set(rows.join('')).size!==n) throw new Error('A '+n+' × '+n+' map needs '+n+' different region letters.');
+  const seen = new Set(), regions = new Set();
+  for (let r=0; r<n; r++) {
+    for (let c=0; c<n; c++) {
+      if (seen.has(r*n+c)) continue;
+      const region = rows[r][c];
+      if (regions.has(region)) throw new Error('Region '+region+' must be connected up, down, left or right.');
+      regions.add(region);
+      const stack = [[r,c]];
+      seen.add(r*n+c);
+      while (stack.length) {
+        const [rr,cc] = stack.pop();
+        for (const [nr,nc] of [[rr-1,cc],[rr+1,cc],[rr,cc-1],[rr,cc+1]]) {
+          if (rows[nr]?.[nc]!==region || seen.has(nr*n+nc)) continue;
+          seen.add(nr*n+nc); stack.push([nr,nc]);
+        }
+      }
+    }
+  }
+  return rows;
+}
+
+function addOption(i,data) {
+  const option = document.createElement('option'); option.value = i; option.textContent = data.name;
+  puzzle.append(option);
+}
+
+// Compare region shapes even when two readers assign different letters or colors.
+function layoutKey(rows) {
+  const labels = new Map();
+  return [...rows.join('')].map(ch => {
+    if (!labels.has(ch)) labels.set(ch,String.fromCharCode(65+labels.size));
+    return labels.get(ch);
+  }).join('');
+}
+
+const screenshotStore = 'meowdoku.screenshots.v1';
+function savedScreenshots() {
+  const entries = JSON.parse(localStorage.getItem(screenshotStore) || '[]');
+  return Array.isArray(entries) ? entries : [];
+}
+
+function restoreScreenshots() {
+  let entries;
+  try { entries = savedScreenshots(); } catch { return; }
+  const known = new Set(boards.map(b=>layoutKey(b.rows)));
+  for (const entry of entries) {
+    try {
+      const rows = parseMap(entry.rows.join('\n')), key = layoutKey(rows);
+      if (known.has(key) || typeof entry.name!=='string') continue;
+      if (![...new Set(rows.join(''))].every(ch=>/^#[a-f0-9]{6}$/i.test(entry.colors?.[ch]))) continue;
+      known.add(key);
+      boards.push({name:entry.name, rows, colors:entry.colors});
+    } catch { continue; }
+  }
+}
+
+// Read a square lattice of separated, colored tiles from a decoded screenshot.
+// The white gutters keep tiles of the same region geometrically distinct.
+function recognizeScreenshot({width, height, data}) {
+  const pixels = width * height;
+  const failure = 'Could not identify a complete square board. Include all its colored tiles and white gaps, or crop closer to the board.';
+  if (!pixels || data.length !== pixels * 4) throw new Error(failure);
+  const mask = new Uint8Array(pixels);
+  for (let i = 0; i < pixels; i++) {
+    const k = 4*i, r = data[k], g = data[k+1], b = data[k+2];
+    // JPEG chroma can bleed across a white gutter while it stays bright.
+    const low = Math.min(r,g,b);
+    mask[i] = data[k+3] > 180 && low < 210 && Math.max(r,g,b)-low >= 30;
+  }
+
+  const queue = new Int32Array(pixels), tiles = [];
+  const minSide = Math.max(7, Math.floor(Math.min(width,height)/150));
+  function visit(i, tail) {
+    if (mask[i]) { mask[i] = 0; queue[tail++] = i; }
+    return tail;
+  }
+  for (let first = 0; first < pixels; first++) {
+    if (!mask[first]) continue;
+    let right = first % width, left = right, top = Math.floor(first/width), bottom = top;
+    let tail = visit(first,0);
+    for (let head = 0; head < tail; head++) {
+      const i = queue[head], x = i%width, y = Math.floor(i/width);
+      left = Math.min(left,x); right = Math.max(right,x); bottom = Math.max(bottom,y);
+      if (x) tail = visit(i-1,tail);
+      if (x+1 < width) tail = visit(i+1,tail);
+      if (y) tail = visit(i-width,tail);
+      if (y+1 < height) tail = visit(i+width,tail);
+    }
+    const w = right-left+1, h = bottom-top+1;
+    if (Math.min(w,h) >= minSide && Math.abs(w-h) <= Math.max(2, .14*Math.min(w,h))
+        && tail >= .48*w*h) {
+      tiles.push({x:(left+right)/2, y:(top+bottom)/2, w, h});
+    }
+  }
+  // Join boxes one cell apart along a single axis. Legends, banners and buttons
+  // are separate groups, even when their artwork uses the puzzle palette.
+  if (tiles.length > 2000) throw new Error('Too many tile-like shapes. Crop the screenshot around the complete board.');
+  const groups = tiles.map((_,i)=>i);
+  function root(i) {
+    while (groups[i] !== i) { groups[i] = groups[groups[i]]; i = groups[i]; }
+    return i;
+  }
+  for (let i = 0; i < tiles.length; i++) {
+    const a = tiles[i];
+    for (let j = i+1; j < tiles.length; j++) {
+      const b = tiles[j], side = (a.w+a.h+b.w+b.h)/4;
+      if (Math.max(Math.abs(a.w-b.w),Math.abs(a.h-b.h)) > Math.max(2,side*.12)) continue;
+      const dx = Math.abs(a.x-b.x), dy = Math.abs(a.y-b.y);
+      const across = Math.max(dx,dy), offset = Math.min(dx,dy);
+      if (offset <= Math.max(1.5,side*.10) && across >= side*.96 && across <= side*1.48+1) {
+        groups[root(j)] = root(i);
+      }
+    }
+  }
+  const lattices = new Map();
+  for (let i = 0; i < tiles.length; i++) {
+    const key = root(i);
+    if (!lattices.has(key)) lattices.set(key,[]);
+    lattices.get(key).push(tiles[i]);
+  }
+
+  function tileColor(tile) {
+    const samples = [];
+    for (const fy of [-.33,-.17,0,.17,.33]) {
+      for (const fx of [-.33,-.17,0,.17,.33]) {
+        const k = 4*(Math.round(tile.y+fy*tile.h)*width + Math.round(tile.x+fx*tile.w));
+        samples.push([data[k],data[k+1],data[k+2]]);
+      }
+    }
+    // A center X or cat can cover several samples. Use the dominant fill.
+    let best = [];
+    for (const sample of samples) {
+      const batch = samples.filter(c=>c.every((v,k)=>Math.abs(v-sample[k])<=15));
+      if (batch.length > best.length) best = batch;
+    }
+    if (best.length < 11) return null;
+    const rgb = [0,1,2].map(k=>best.map(c=>c[k]).sort((a,b)=>a-b)[Math.floor(best.length/2)]);
+    return Math.max(...rgb)-Math.min(...rgb) >= 30 ? rgb : null;
+  }
+  function extract(cells) {
+    const n = Math.sqrt(cells.length);
+    if (!Number.isInteger(n) || n < 4 || n > 26) return null;
+    const ordered = cells.slice().sort((a,b)=>a.y-b.y);
+    const grid = Array.from({length:n},(_,r)=>ordered.slice(r*n,(r+1)*n).sort((a,b)=>a.x-b.x));
+    const left = grid[0][0].x, top = grid[0][0].y;
+    const stepX = (grid[0][n-1].x-left)/(n-1), stepY = (grid[n-1][0].y-top)/(n-1);
+    const tolerance = Math.max(1.7,.075*Math.min(stepX,stepY));
+    if (Math.abs(stepX-stepY) > tolerance) return null;
+    const palette = [], rows = [];
+    for (let r = 0; r < n; r++) {
+      let row = '';
+      for (let c = 0; c < n; c++) {
+        const tile = grid[r][c];
+        if (Math.abs(tile.x-left-c*stepX)>tolerance || Math.abs(tile.y-top-r*stepY)>tolerance) return null;
+        const color = tileColor(tile);
+        if (!color) return null;
+        let index = palette.findIndex(rgb=>rgb.every((v,k)=>Math.abs(v-color[k])<=18));
+        if (index < 0) { index = palette.length; palette.push(color); }
+        if (index >= n) return null;
+        row += String.fromCharCode(65+index);
+      }
+      rows.push(row);
+    }
+    if (palette.length !== n) return null;
+    try { parseMap(rows.join('\n')); } catch { return null; }
+    const colors = Object.fromEntries(palette.map((rgb,k)=>[
+      String.fromCharCode(65+k), '#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join('')
+    ]));
+    return {rows,colors};
+  }
+  const matches = [...lattices.values()].map(extract).filter(Boolean);
+  if (matches.length > 1) throw new Error('Found multiple boards. Crop to a single complete board.');
+  if (!matches.length) throw new Error(failure);
+  return matches[0];
+}
+
+async function readScreenshot(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((resolve,reject)=>{
+      img.onload = resolve;
+      img.onerror = ()=>reject(new Error('This image could not be opened. Try a PNG or JPEG screenshot.'));
+      img.src = url;
+    });
+    const scale = Math.min(1,1500/Math.max(img.naturalWidth,img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1,Math.round(img.naturalWidth*scale));
+    canvas.height = Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx = canvas.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    return ctx.getImageData(0,0,canvas.width,canvas.height);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function importImageFile(file) {
+  const version = ++importVersion, error = get('file-error');
+  error.textContent = '';
+  feedback.textContent = 'Reading screenshot…';
+  try {
+    const pixels = await readScreenshot(file);
+    if (version!==importVersion) return;
+    const {rows,colors} = recognizeScreenshot(pixels);
+    const key = layoutKey(rows);
+    let i = boards.findIndex(b=>layoutKey(b.rows)===key);
+    let saveMessage = '';
+    if (i<0) {
+      i = boards.length;
+      const title = (file.name || '').replace(/\.[^.]*$/,'');
+      const fallback = 'Screenshot '+(i-bundledBoardCount+1);
+      const name = (/^(image|blob|pasted image)?$/i.test(title) ? fallback : title)+' · '+rows.length+' × '+rows.length;
+      const entry = {name,rows,colors};
+      boards.push(entry); addOption(i,entry);
+      try {
+        const saved = savedScreenshots();
+        if (!saved.some(b=>Array.isArray(b?.rows) && layoutKey(b.rows)===key)) {
+          saved.push(entry); localStorage.setItem(screenshotStore,JSON.stringify(saved));
+        }
+      } catch { saveMessage = 'This browser can keep the imported board for this session only.'; }
+    }
+    puzzle.value = String(i); switchBoard(i);
+    if (saveMessage) error.textContent = saveMessage;
+    await toggleSolve({fromStart:true});
+  } catch (err) {
+    if (version===importVersion) {
+      feedback.textContent = '';
+      error.textContent = 'Could not read this screenshot. '+err.message;
+    }
+  }
+}
+
+function imageFile(transfer) {
+  const image = Array.from(transfer?.files || []).find(f=>f.type.startsWith('image/'));
+  if (image) return image;
+  return Array.from(transfer?.items || []).find(x=>x.kind==='file' && x.type.startsWith('image/'))?.getAsFile();
+}
+
+restoreScreenshots();
+for (const [i,data] of boards.entries()) addOption(i,data);
+if (boards.length) switchBoard(0);
+puzzle.addEventListener('change', () => switchBoard(Number(puzzle.value)));
+get('open-map').addEventListener('click',() => get('map-file').click());
+get('open-screenshot').addEventListener('click',()=>get('screenshot-file').click());
+get('screenshot-file').addEventListener('change',async e=>{
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (file) await importImageFile(file);
+});
+document.addEventListener('paste',async e=>{
+  const file = imageFile(e.clipboardData);
+  if (file) { e.preventDefault(); await importImageFile(file); }
+});
+document.addEventListener('dragover',e=>{
+  if (Array.from(e.dataTransfer?.types || []).includes('Files')) e.preventDefault();
+});
+document.addEventListener('drop',async e=>{
+  if (!Array.from(e.dataTransfer?.types || []).includes('Files')) return;
+  e.preventDefault();
+  const file = imageFile(e.dataTransfer);
+  if (file) await importImageFile(file);
+});
+get('map-file').addEventListener('change',async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const version = ++importVersion;
+  const error = get('file-error');
+  error.textContent = '';
+  try {
+    const rows = parseMap(await file.text());
+    if (version!==importVersion) return;
+    const data = {name:file.name,rows}, i = boards.length;
+    boards.push(data); addOption(i,data); puzzle.value = String(i); switchBoard(i);
+    feedback.textContent = file.name+' loaded.';
+  } catch (err) { if (version===importVersion) error.textContent = 'Could not load this map. '+err.message; }
+  e.target.value = '';
+});
+for (const id of ['cat','cross']) get(id).addEventListener('click',() => changeMode(id));
+get('undo').addEventListener('click',undo);
+get('hint').addEventListener('click',requestHint);
+get('apply-hint').addEventListener('click',applyHint);
+get('solve').addEventListener('click',toggleSolve);
+get('playback-slider').addEventListener('input',e=>seekStep(Number(e.target.value)));
+get('playback-prev').addEventListener('click',()=>seekStep(state().playback.index-1));
+get('playback-next').addEventListener('click',()=>seekStep(state().playback.index+1));
+get('playback-play').addEventListener('click',togglePlay);
+get('reset').addEventListener('click',() => {
+  const s = state(); s.history.push(s.values.slice()); s.values = s.initial.slice();
+  clearCheck(); paint(); feedback.textContent = 'Board reset. Use Undo to recover your moves.';
+});
+get('check').addEventListener('click',() => {
+  const result = check(spec().rows,state().values);
+  issues = result.conflicts; feedback.dataset.kind = result.kind; feedback.textContent = result.message; paint();
+});
+board.addEventListener('click',e => {
+  const cell = e.target.closest('.cell');
+  if (cell) { focusCell(Number(cell.dataset.index)); edit(selectedCell,mode); }
+});
+board.addEventListener('contextmenu',e => {
+  const cell = e.target.closest('.cell');
+  if (cell) { e.preventDefault(); focusCell(Number(cell.dataset.index)); edit(selectedCell,'cross'); }
+});
+board.addEventListener('keydown',e => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const n = spec().rows.length;
+  const i = selectedCell, r = Math.floor(i/n), c = i%n;
+  const targets = {
+    ArrowLeft:r*n + Math.max(c-1,0), ArrowRight:r*n + Math.min(c+1,n-1),
+    ArrowUp:Math.max(r-1,0)*n+c, ArrowDown:Math.min(r+1,n-1)*n+c
+  };
+  if (e.key in targets) { e.preventDefault(); focusCell(targets[e.key]); return; }
+  const actions = {c:'cat',x:'cross',backspace:'',delete:''};
+  const key = e.key.toLowerCase();
+  if (Object.hasOwn(actions,key)) { e.preventDefault(); edit(i,actions[key]); }
+});
+document.addEventListener('keydown',e => {
+  if (boards.length && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase()==='z') {
+    e.preventDefault(); undo();
+  }
+});
+</script>
+</body>
+</html>

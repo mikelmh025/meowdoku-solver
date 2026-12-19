@@ -1,0 +1,71 @@
+# Meowdoku Solver
+
+Paste a screenshot to solve a Meowdoku puzzle, or take one hint at a time. The entire solver runs offline in a single HTML file. A Python command line tool can also solve, generate and check boards.
+
+[**Download ZIP**](https://github.com/mikelmh025/meowdoku-solver/archive/refs/heads/main.zip) · [Python quick start](#python-quick-start) · [中文说明](docs/zh.md)
+
+![A five-by-five puzzle and its solution with cats in columns 2, 4, 1, 3 and 5](docs/example.svg)
+
+Place one cat in each row, column and colored region. Cats cannot touch, even diagonally. In the [example above](puzzles/generated-5.txt), the red and yellow regions each have just one square. Those two cats leave only the middle square available in row four.
+
+## Try it in your browser
+
+1. Unzip the download and open `index.html` in a browser. You can also open the copy in a clone of this repository.
+2. Paste or drop a screenshot, choose **Solve screenshot**, or use **Load .txt** for a region map. For screenshots, include the entire grid with white gaps between tiles. The reader extracts the colors and starts from the empty board.
+3. Choose **Next hint** for a single deduction or **Solve** to see the answer. Use the slider to review each step. **Back to my board** restores your moves and notes.
+
+Images stay on your device. When browser storage is available, the solver remembers the imported layout, colors and file name locally. It does not store the image itself.
+
+## Python quick start
+
+Use Python 3.9 or later. No packages to install.
+
+```sh
+git clone https://github.com/mikelmh025/meowdoku-solver.git
+cd meowdoku-solver
+python3 meowdoku.py solve puzzles/generated-5.txt
+```
+
+```json
+{"status": "solved", "columns": [2, 4, 1, 3, 5]}
+```
+
+Read the columns from the top row down, starting at 1 on the left. The first cat is in row 1, column 2. Each letter in the input identifies one connected region. For an N × N grid, use N different uppercase letters, one character per square.
+
+```text
+CCCBB
+CCDBB
+EDDBB
+DDDBB
+DDBBA
+```
+
+| Command after `python3 meowdoku.py` | Result |
+| --- | --- |
+| `solve puzzles/challenge-14.txt` | Find one completion using exact search. |
+| `count puzzles/generated-5.txt` | Report `none`, `unique` or `multiple`, stopping at the second solution. |
+| `verify puzzles/generated-5.txt 2 4 1 3 5` | Check a proposed answer directly. |
+| `logic puzzles/generated-8.txt --trace` | Show the deductions the Python rules can prove. |
+| `generate 8 --seed 42` | Print a unique puzzle. Supported sizes range from 4 to 10. |
+
+For `solve`, exit codes are 0 for a solution, 1 for an impossible board and 2 for invalid input.
+
+## How it works
+
+The Python solver searches row by row. Bit masks track used columns and regions, and the previous row blocks the two adjacent diagonals. The separate `logic` command uses forced placements, locks, common conflicts and Hall sets. A `stuck` result means these rules ran out of moves. Use `solve` to finish.
+
+The browser adds case analysis on boards up to 16 × 16 and labels steps that require search. Five built-in examples have worked solutions. The [14 × 14 challenge](puzzles/challenge-14.txt) runs live.
+
+For an interactive agent, start `python3 meowdoku.py session puzzles/generated-5.txt --mode blind --record moves.jsonl`. Send one JSON object per line, starting with `{"tool":"observe"}`. Try `{"tool":"place","cell":[3,1]}` and inspect the changed candidates. Replay the log with `python3 meowdoku.py replay puzzles/generated-5.txt moves.jsonl`.
+
+## Tests
+
+Python checks the example answers, uniqueness, invalid input and replay. The browser logic and screenshot tests use Node.js 22 with synthetic images and generated boards.
+
+```sh
+python3 -m unittest -v
+node tests/test_browser_solver.cjs
+node tests/test_screenshot.cjs
+```
+
+Independent project. Released under the [MIT License](LICENSE).
