@@ -3,207 +3,513 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#faf8f2">
+<meta name="theme-color" content="#f8f8fd">
 <title>Meowdoku Solver</title>
 <style>
   :root {
     color-scheme: light;
-    --ink: #252b23;
-    --muted: #566050;
-    --line: #d2d7c9;
-    --paper: #faf8f2;
-    --green: #325641;
-    --radius: 9px;
-    font-family: "DM Sans", system-ui, sans-serif;
-    color: var(--ink);
-    background: var(--paper);
-    font-synthesis: none;
+    --ink: #242139;
+    --sub: #69667e;
+    --accent: #7044df;
+    --line: #e5e2ef;
+    --round: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif;
+    --space: clamp(18px, 2vw, 26px);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; }
-  main { max-width: 1010px; margin: auto; padding: clamp(18px, 4vw, 42px); }
-  header {
-    display: flex; align-items: flex-end; justify-content: space-between;
-    gap: 12px 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line);
+  [hidden], p:empty { display: none !important; }
+  body {
+    margin: 0; min-height: 100vh; font: 15px/1.45 system-ui, sans-serif; color: var(--ink);
+    background: radial-gradient(#e7e3f4 .85px, transparent 1px) center / 21px 21px #f8f8fd;
+    -webkit-font-smoothing: antialiased;
   }
-  h1 {
-    margin: 0; font: 500 clamp(36px, 6.6vw, 66px)/1.05 "DM Serif Text", Georgia, serif;
-    letter-spacing: -.065em; color: var(--green);
+  .sr-only, .defs { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  h1,h2,p { margin: 0; }
+  h1,h2,button,select,.picker,#progress,.playback-heading { font-family: var(--round); font-weight: 700; }
+  h1,h2,button,nav,.bar,.game-head,.picker,#progress,.actions,.modes,.controls,.size-picker,
+  .playback-heading,.transport,.dialog-heading,.setting { display: flex; align-items: center; }
+  h2 { font-size: 21px; gap: 10px; letter-spacing: -.55px; line-height: 1.22; }
+  p { color: var(--sub); font-size: 14px; margin-top: 9px; line-height: 1.5; }
+  button,select { font-size: 14px; color: inherit; cursor: pointer; appearance: none; background: none; border: none; padding: 0; }
+  button {
+    gap: 7px; min-height: 40px; justify-content: center; border-radius: 12px; touch-action: manipulation;
+    transition: background-color .14s, box-shadow .14s, filter .14s, transform .14s;
   }
-  label, .section-title { display: block; font-size: .82rem; font-weight: 700; margin: 0 0 8px; }
-  button, select { font: inherit; color: inherit; }
-  button { cursor: pointer; }
-  select, .control {
-    border: 1px solid #bdc5b7; border-radius: var(--radius); background: #fffefa;
-    min-height: 42px; padding: 8px 12px; font-weight: 600;
+  button:disabled { opacity: .42; cursor: default; }
+  button:enabled:hover { background-color: #f3f0fb; }
+  button:enabled:active { transform: translateY(1px); }
+  :focus-visible,.picker:focus-within,.size-picker:focus-within { outline: 3px solid #9366f4; outline-offset: 2px; }
+  .icon { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .wrap { width: min(1016px, 94%); margin-inline: auto; }
+  header { background: #ffffffed; border-bottom: 1px solid var(--line); }
+  .bar { min-height: 80px; justify-content: space-between; }
+  h1 { font-size: 26px; font-weight: 830; letter-spacing: -1.2px; }
+  h1 span { color: var(--accent); margin-left: .2em; }
+  .logo { width: 50px; height: 46px; margin-right: 8px; }
+  nav { gap: 12px; }
+  nav button { padding: 0 10px; color: #504c65; font-weight: 620; }
+  #settings { border: 1px solid var(--line); width: 40px; }
+  main.wrap {
+    display: grid; grid-template-columns: minmax(0, 1.39fr) minmax(346px,1fr);
+    grid-template-rows: auto auto auto; gap: 18px 26px; padding-block: clamp(22px,4vh,54px);
   }
-  select { width: min(205px, 100%); }
-  .picker-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-  .import-tip { margin: 5px 0 0; color: var(--muted); font-size: .78rem; }
-  .file-open { white-space: nowrap; }
-  .file-error { margin: 4px 0 0; color: #9b3319; font-size: .85rem; max-width: 320px; }
-  .file-error:empty { display: none; }
-  button:focus-visible, select:focus-visible, input[type="range"]:focus-visible {
-    outline: 3px solid #79451a; outline-offset: 3px; z-index: 4;
+  .panel,dialog {
+    min-width: 0; border: 1px solid var(--line); border-radius: 24px; background: white;
+    padding: var(--space); box-shadow: 0 3px 5px #32255404, 0 9px 28px #32255408;
   }
-  button:disabled { opacity: .48; cursor: default; }
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(208px, 260px); gap: clamp(24px, 5vw, 54px); margin-top: 22px; }
-  .status { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
-  h2 { font-size: clamp(1rem, 2.5vw, 1.22rem); margin: 0; }
-  .progress { color: var(--muted); font-size: .86rem; }
-  .board-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .solve { background: var(--green); color: white; border-color: var(--green); }
-  .playback { margin: 12px 0 0 1.3rem; padding: 12px 0; border-block: 1px solid var(--line); }
-  .playback-heading, .transport { display: flex; align-items: center; gap: 8px; }
-  .playback-heading { justify-content: space-between; margin-bottom: 5px; }
-  .playback-heading label { margin: 0; }
-  .step-count { color: var(--muted); font: .82rem ui-monospace, monospace; }
-  .transport .control { min-height: 36px; padding: 4px 10px; }
-  #playback-slider { flex: 1; min-width: 0; height: 36px; margin: 0; accent-color: var(--green); cursor: pointer; }
-  .step-reason { font-size: .88rem; line-height: 1.45; margin: 6px 0 0; }
-  .board-frame { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr); grid-template-rows: 1.4rem 1fr; }
-  .col-labels, .row-labels { display: grid; text-align: center; color: var(--muted); font-size: clamp(.57rem, 1.8vw, .74rem); font-variant-numeric: tabular-nums; }
-  .col-labels { grid-column: 2; align-items: start; grid-template-columns: repeat(var(--n), 1fr); padding: 0 2px; }
-  .row-labels { grid-row: 2; align-items: center; grid-template-rows: repeat(var(--n), 1fr); padding: 2px 2px 2px 0; }
+  .panel { display: flex; flex-direction: column; justify-content: center; }
+  .game { grid-area: 1 / 1 / 4 / 2; align-self: start; padding: 20px 24px; }
+  .game-head { gap: 12px; margin-bottom: 0; min-height: 34px; }
+  .picker { scroll-margin-top: 20px; position: relative; min-width: 0; gap: 6px; border-radius: 7px; font-size: 21px; font-weight: 760; letter-spacing: -.5px; }
+  #level-value { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .picker .icon { stroke-width: 2.5; }
+  .picker select { position: absolute; inset: 0; width: 100%; opacity: 0; }
+  #size { flex: none; border-radius: 8px; background: #f1eff8; padding: 6px 9px; font-size: 13px; color: #655e7e; letter-spacing: 0; }
+  #progress { margin-left: auto; flex: none; font-size: 15px; gap: 5px; color: #716b84; font-weight: 570; }
+  #progress svg { width: 25px; height: 25px; margin-right: 2px; }
+  #found { color: var(--ink); }
+  .quick-guide { margin: 10px 0 14px; font-size: 13px; line-height: 1.3; color: #504b65; }
+  .rules { display: flex; justify-content: space-between; gap: 6px; padding: 0; margin: 0; list-style: none; }
+  .rules li,.mouse-help,.mouse-help > span { display: flex; align-items: center; gap: 8px; }
+  .rules li { font-weight: 550; }
+  .rules svg { width: 38px; height: 38px; flex: none; }
+  .input-guide { background: #f6f3ff; border-radius: 10px; padding: 9px 6px; margin-top: 12px; text-align: center; }
+  .mouse-help { justify-content: space-evenly; }
+  .input-guide.readonly .mouse-help,.input-guide.readonly .touch-help { display: none; }
+  #review-help { line-height: 21px; }
+  .mouse-help svg { color: var(--accent); width: 16px; height: 21px; }
+  .mouse-help > span:last-child svg { transform: scaleX(-1); }
+  .input-guide b { color: #493591; font-weight: 700; }
+  .touch-help { display: none; }
+  @media (pointer: coarse) and (hover: none) {
+    .touch-help { display: block; }
+    .mouse-help { display: none; }
+  }
+  .mode-help { text-align: center; font-size: 13px; margin-top: 10px; }
+  .board-frame { position: relative; }
+  .game:has(.annotated) .quick-guide { margin-bottom: 22px; }
+  @media (max-width: 1000px) {
+    .quick-guide { font-size: 12px; }
+    .rules li,.mouse-help > span { gap: 5px; }
+    .rules svg { width: 30px; height: 30px; }
+  }
+  @media (max-width: 470px) {
+    .rules { display: grid; grid-template-columns: repeat(3,1fr); }
+    .rules li { flex-direction: column; text-align: center; }
+    .input-guide { padding: 8px 4px; }
+    .mouse-help > span { flex-direction: column; gap: 2px; }
+    .mouse-help svg { display: none; }
+  }
   .board {
-    display: grid; grid-template-rows: repeat(var(--n), minmax(0, 1fr)); grid-area: 2/2;
-    width: 100%; aspect-ratio: 1; border: 2px solid #273126; background: #273126;
-    container-type: inline-size; user-select: none; -webkit-user-select: none;
+    display: grid; grid-template-rows: repeat(var(--n), minmax(0,1fr)); aspect-ratio: 1; width: 100%;
+    user-select: none; -webkit-user-select: none; container-type: inline-size;
+    --gap: clamp(1.5px, calc(5.6% / var(--n)), 4px); gap: var(--gap);
   }
-  .grid-row { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); min-height: 0; }
+  .grid-row { display: grid; grid-template-columns: repeat(var(--n), minmax(0,1fr)); gap: var(--gap); min-height: 0; }
   .cell {
-    appearance: none; border-radius: 0; border: 0; border-right: 1px solid #24322340;
-    border-bottom: 1px solid #24322340; padding: 0; position: relative; display: grid;
-    place-items: center; font-weight: 700; line-height: 1; overflow: visible;
-    font-size: 20px; font-size: calc(58cqw / var(--n)); touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
+    position: relative; min-height: 0; min-width: 0; border-radius: 16%; overflow: hidden; line-height: 1;
+    color: #332948; box-shadow: inset 0 -2px #48247009;
   }
-  .cell.end-col { border-right: 0; }
-  .cell.end-row { border-bottom: 0; }
-  .cell.region-right { border-right: 2px solid #28372a; }
-  .cell.region-bottom { border-bottom: 2px solid #28372a; }
-  .cell:focus-visible { z-index: 2; outline: 3px dashed currentColor; outline-offset: -4px; }
-  @media (hover:hover) { .cell:hover { box-shadow: inset 0 0 0 2px #ffffffb3; z-index: 1; } }
-  .letter {
-    position: absolute; top: 5%; left: 6%; font-size: max(8px, .29em);
-    line-height: 1; font-family: "IBM Plex Mono", ui-monospace, monospace;
-  }
-  .cat { filter: brightness(0); }
-  .cell.light-ink .cat { filter: brightness(0) invert(1); }
-  .cell.fixed .mark { text-decoration: underline; text-decoration-thickness: 2px; }
-  .cell.conflict::after { content: ""; position: absolute; inset: 2px; border: 3px dashed #9e0f17; pointer-events: none; }
-  .cell.hint-target { box-shadow: inset 0 0 0 3px #142720, inset 0 0 0 4px #fff; }
-  .auto-block { font-size: .55em; opacity: .65; }
-  .tools { padding: 5px 0; }
-  .block { border-bottom: 1px solid var(--line); padding-bottom: 17px; margin: 0 0 17px; }
-  .block:last-child { border-bottom: 0; margin-bottom: 0; }
-  .pair { display: flex; gap: 8px; }
-  .pair .control { flex: 1; padding: 8px; }
-  .control[aria-pressed="true"], .primary { background: var(--green); border-color: var(--green); color: white; }
-  .primary { width: 100%; margin-top: 9px; }
-  .instructions, .feedback, details { font-size: .88rem; line-height: 1.5; }
-  .instructions, details { color: var(--muted); }
-  .instructions { margin: 10px 0 0; }
-  .feedback { margin: 9px 0 0; font-weight: 550; }
-  .feedback:empty { margin: 0; }
-  .feedback[data-kind="issue"] { color: #9b3319; }
-  .feedback[data-kind="win"] { color: #28613a; }
-  details { margin-top: 9px; }
+  .cell:enabled:hover { filter: brightness(.95); box-shadow: inset 0 0 0 2px #2f254932; }
+  .cell:focus-visible { outline: 2px dashed currentColor; outline-offset: -4px; }
+  .board .cell.hint-target { box-shadow: inset 0 0 0 2px #432287, inset 0 0 0 4px white; }
+  .cell.conflict::after { content: ""; position: absolute; inset: 2px; border: 3px dashed #a20f22; border-radius: inherit; }
+  .letter { display: none; position: absolute; top: 6%; left: 7%; font-size: clamp(7px,calc(19cqw / var(--n)),13px); }
+  .annotated .letter { display: block; }
+  .col-labels,.row-labels { position: absolute; display: none; color: #665e79; font-size: 11px; font-weight: 650; pointer-events: none; text-align: center; }
+  .annotated .col-labels,.annotated .row-labels { display: grid; }
+  .col-labels { bottom: 100%; left: 0; right: 0; grid-template-columns: repeat(var(--n),1fr); }
+  .row-labels { right: 100%; top: 0; bottom: 0; width: 22px; align-items: center; grid-template-rows: repeat(var(--n),1fr); }
+  .mark { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  .mark.cat .face { width: 78%; height: 78%; filter: drop-shadow(0 2px 0 #ffffff66); }
+  .mark.cross::before,.mark.cross::after { content: ""; position: absolute; width: 50%; height: 7%; border-radius: 99px; background: currentColor; transform: rotate(45deg); opacity: .72; }
+  .mark.cross::after { transform: rotate(-45deg); }
+  .auto-block::before { content: ""; width: 12%; aspect-ratio: 1; border-radius: 100%; background: currentColor; opacity: .22; }
+  .hide-blocks .auto-block { visibility: hidden; }
+  .actions { margin-top: 20px; justify-content: space-between; color: #514e67; }
+  .actions button { padding-inline: 9px; }
+  .modes { background: #f4f3f9; padding: 4px; border-radius: 14px; }
+  .modes button { min-height: 36px; border-radius: 10px; padding: 0 15px; }
+  .modes .face { width: 21px; height: 21px; }
+  .modes [aria-pressed=true] { background: white; color: var(--accent); box-shadow: 0 1px 5px #34235424; }
+  #tracker { display: flex; gap: 5px; margin-top: 12px; justify-content: center; }
+  #tracker svg { width: 25px; height: 25px; min-width: 0; }
+  .unfilled circle { display: none; }
+  .upload { position: relative; background: linear-gradient(115deg,#f0ebff,#e4d9ff); border-color: #dbccff; padding-top: 16px; }
+  .intro { display: flex; align-items: center; justify-content: space-between; margin-bottom: 13px; }
+  .intro h2 { font-weight: 820; font-size: clamp(26px,2.6vw,33px); line-height: 1.07; letter-spacing: -1.2px; color: #312254; }
+  .detective { width: 46%; margin-right: -5px; }
+  .primary { background: var(--accent); color: white; min-height: 51px; font-size: 17px; gap: 10px; box-shadow: 0 3px 0 #5533b8,0 7px 16px #6332ce24; }
+  .primary:enabled:hover { background: #6033d2; }
+  .primary .icon { width: 22px; height: 22px; }
+  .drop-note { text-align: center; color: #615181; font-size: 13px; margin-top: 17px; }
+  kbd { background: #ffffff9c; border: 1px solid #d2c5ef; border-radius: 5px; padding: 1px 5px; font: 600 12px system-ui; white-space: nowrap; }
+  .dragging { outline: 3px dashed var(--accent); outline-offset: -6px; }
+  h2 .icon { color: var(--accent); width: 24px; height: 24px; }
+  .controls { gap: 12px; margin-top: 21px; }
+  .controls button,.size-picker,#apply-hint { flex: 1; min-height: 46px; font-size: 15px; border: 1px solid #dedbe9; border-radius: 12px; }
+  #solve { background: #2e2944; color: white; border-color: transparent; }
+  #generate,#apply-hint { background: #eee8ff; color: #643ace; border-color: #e2d7ff; }
+  #solve:enabled:hover,#generate:enabled:hover,#apply-hint:enabled:hover { filter: brightness(1.14); box-shadow: 0 0 0 2px #bda5ff; }
+  .size-picker { position: relative; }
+  .size-picker .icon { position: absolute; pointer-events: none; left: 14px; color: #656175; }
+  .size-picker .icon:last-child { left: auto; right: 14px; }
+  #new-size { text-align: center; text-align-last: center; width: 100%; height: 44px; font-size: 15px; outline: none; }
+  .playback-heading,.dialog-heading,.setting { justify-content: space-between; gap: 7px; }
+  .playback-heading { font-size: 18px; }
+  #playback-step { font-size: 13px; color: var(--sub); }
+  .transport { margin: 10px 0; gap: 5px; }
+  .transport button { min-width: 32px; min-height: 34px; background: #f2effa; font-size: 21px; }
+  #playback-play { font-size: 14px; width: 65px; }
+  #playback-slider { flex: 1; min-width: 0; accent-color: var(--accent); cursor: pointer; }
+  #back { color: var(--accent); margin-top: 8px; }
+  #apply-hint { margin-top: 12px; width: 100%; }
+  #feedback,#hint-detail { font-weight: 500; margin-top: 15px; }
+  #feedback[data-kind="issue"],#file-error { color: #a12f45; }
+  #feedback[data-kind="win"] { color: #197754; }
+  dialog { width: min(420px,92vw); color: inherit; }
+  dialog::backdrop { background: #241b405c; }
+  .dialog-heading button { width: 40px; }
+  .setting,details { margin-top: 14px; }
+  input[type="checkbox"] { width: 19px; height: 19px; accent-color: var(--accent); }
   summary { cursor: pointer; font-weight: 600; }
-  details p { margin: 5px 0; }
-  @media (max-width: 690px) {
-    main { max-width: 585px; }
-    .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 15px; }
-    .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
-    .block { padding: 0; border: 0; margin: 0; }
-    .hint-tools,.rules { grid-column: 1/-1; border-top: 1px solid var(--line); padding-top: 12px; }
-    header { align-items: center; padding-bottom: 12px; flex-wrap: wrap; }
-    header label { margin-bottom: 3px; }
-    .control, select { font-size: .84rem; }
+  #instructions { width: min(480px,94vw); }
+  dialog { max-height: 88dvh; }
+  dialog h3 { font: 730 16px var(--round); margin: 17px 0 4px; }
+  dialog b { color: var(--ink); font-weight: 650; }
+  .example-rule { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+  .example-rule svg { width: 58px; height: 58px; flex: none; }
+  #board-files { border-top: 1px solid var(--line); padding-top: 14px; }
+  #board-files .controls { margin-top: 12px; gap: 8px; }
+  #board-files button { font-size: 14px; min-height: 38px; }
+  #board-files pre { margin: 0; padding: 9px 12px; background: #f3efff; color: #5535a5;
+    letter-spacing: .18em; font: 650 13px/1.2 monospace; border-radius: 10px; }
+  .sample { display: flex; gap: 14px; align-items: center; margin-top: 14px; }
+  .sample p { margin: 0; font-size: 13px; }
+  #try-example { color: var(--accent); }
+  #map-error { color: #a12f45; }
+  @media (min-width: 801px) and (max-width: 1000px) {
+    main.wrap { gap: 14px; grid-template-columns: minmax(0,1fr) 332px; }
+    .game { padding: 18px; }
+    .actions button { flex-direction: column; gap: 3px; padding: 4px 12px; font-size: 12px; }
+    .row-labels { width: 17px; }
+    .panel { padding: 17px; }
+    .controls { margin-top: 14px; gap: 8px; }
+    .controls button { font-size: 14px; }
+    .intro { margin-bottom: 7px; }
+    .intro h2 { font-size: 26px; }
+    .detective { width: 43%; }
   }
-  @media (max-width: 370px) {
-    main { padding: 12px; }
-    header { flex-wrap: wrap; }
-    .pair { gap: 3px; }
-    .pair .control { padding: 4px; }
+  @media (max-width: 800px) {
+    .wrap { width: min(560px,95%); }
+    .bar { min-height: 63px; }
+    nav { gap: 3px; }
+    nav button { width: 35px; padding: 0; }
+    #how { width: auto; font-size: 13px; gap: 4px; }
+    #how .icon { width: 17px; }
+    #settings { border: none; width: 35px; }
+    h1 { font-size: clamp(17px,5vw,22px); letter-spacing: -.7px; }
+    .logo { width: 35px; height: 35px; margin-right: 4px; }
+    main.wrap { display: flex; flex-direction: column; gap: 12px; padding-block: 14px 24px; }
+    .panel { border-radius: 18px; padding: 16px; }
+    .upload { padding-left: 27%; min-height: 108px; }
+    .intro { margin: 0; }
+    .intro h2 { display: none; }
+    .detective { position: absolute; width: 25%; left: 1%; top: 50%; transform: translateY(-50%); max-height: 96%; }
+    .primary { min-height: 44px; font-size: 15px; }
+    .drop-note { font-size: 12px; margin-top: 11px; }
+    .game { width: 100%; padding: 13px 15px; }
+    .picker { font-size: 18px; }
+    .game-head { min-height: 30px; gap: 8px; }
+    .mode-help { font-size: 12px; }
+    .row-labels { width: 15px; }
+    .actions { margin-top: 12px; }
+    #progress { font-size: 13px; gap: 3px; }
+    #progress svg { width: 21px; }
+    #size { font-size: 12px; padding: 4px 6px; }
+    h2 { font-size: 19px; }
+    .controls { margin-top: 14px; }
+    .assist #tools p { display: none; }
+    .controls button { font-size: 14px; }
+  }
+  @media (max-width: 360px) {
+    #how .icon { display: none; }
+    h1 { font-size: 16px; }
+    .logo { width: 29px; }
+  }
+  @media (max-width: 520px) {
+    .actions button { flex-direction: column; padding: 4px; gap: 3px; font-size: 12px; flex: 1; }
+    .modes { flex: 2.3; }
+    .upload { padding: 11px 12px 11px 27%; min-height: 95px; }
+    .drop-note { font-size: 11px; }
+    kbd { font-size: 10px; }
+    .size-picker .icon:first-child { display: none; }
+    .size-picker .icon:last-child { right: 7px; }
+    #new-size { padding-right: 12px; }
   }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>Meowdoku Solver</h1>
-    <div>
-      <label for="puzzle">Puzzle</label>
-      <div class="picker-controls">
-        <select id="puzzle"></select>
-        <button id="open-screenshot" class="control solve" type="button">Solve screenshot</button>
-        <input type="file" id="screenshot-file" accept="image/png,image/jpeg,image/webp" hidden>
-        <button id="open-map" class="control file-open" type="button" title="One row per line, using letters A–Z">Load .txt</button>
-        <input type="file" id="map-file" accept=".txt,text/plain" hidden>
-      </div>
-      <p class="import-tip">Choose, paste, or drop a screenshot to solve its color grid.</p>
-      <p id="file-error" class="file-error" role="alert"></p>
+<svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="kitty" viewBox="0 0 64 60">
+      <path fill="#262338" d="M5 28 6 8Q6 2 11 5L24 14Q32 12 40 14L53 5Q58 2 58 8L59 28C68 48 50 56 32 56S-4 48 5 28Z"/>
+      <path fill="#f99fae" d="m10 21 1-10 8 6zm44 0-1-10-8 6z"/>
+      <g fill="#fff8d9"><ellipse cx="20" cy="32" rx="5.8" ry="7"/><ellipse cx="44" cy="32" rx="5.8" ry="7"/></g>
+      <g fill="#262338"><ellipse cx="21" cy="32" rx="2.6" ry="4.3"/><ellipse cx="45" cy="32" rx="2.6" ry="4.3"/></g>
+      <path fill="#ffabb9" d="M29 37Q32 36 35 37L32 40Z"/>
+      <path d="M27 41q2 3 5-1 3 4 5 1" stroke="white" stroke-width="1.7" stroke-linecap="round" fill="none"/>
+      <path stroke="#f6a0b2" stroke-width="3" stroke-linecap="round" d="M13 41h5m28 0h5"/>
+    </symbol>
+    <symbol id="silhouette" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path fill="currentColor" d="M12 0Q14 10 24 12 14 14 12 24 10 14 0 12 10 10 12 0"/></symbol>
+    <symbol id="cancel" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="reset-icon" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></symbol>
+    <symbol id="undo-icon" viewBox="0 0 24 24"><path d="m9 4-6 6 6 6M4 10h10q7 0 7 7v2"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="settings-icon" viewBox="0 0 24 24">
+      <path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
+    </symbol>
+    <symbol id="help-icon" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9.5"/><path d="M9.3 9a2.8 2.8 0 1 1 4.3 2.4Q12 12.3 12 14m0 3v.1"/>
+    </symbol>
+    <symbol id="file-icon" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h6"/></symbol>
+    <symbol id="check-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="image-icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4"/><path d="m3 17 6-6 5 5 4-4 4 4"/><circle cx="16" cy="8" r="1" fill="currentColor"/></symbol>
+    <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 17c0-3-4-3-4-8a7 7 0 1 1 14 0c0 5-4 5-4 8ZM10 21h4"/></symbol>
+    <symbol id="wand" viewBox="0 0 24 24"><path d="M10 3q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9Zm9-2v6m-3-3h6m-2 12v5m-2.5-2.5h5"/></symbol>
+    <symbol id="dice" viewBox="0 0 24 24">
+      <g transform="rotate(-12 12 12)"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path stroke-width="3.2" d="M8 8h.1M16 8h.1M12 12h.1M8 16h.1M16 16h.1"/></g>
+    </symbol>
+    <symbol id="shuffle" viewBox="0 0 24 24"><path d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2q2 0 4-3m6-6q2-3 4-3h2m-3-3 3 3-3 3"/></symbol>
+    <symbol id="grid-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18m6-18v18M3 9h18M3 15h18"/></symbol>
+    <symbol id="rule-base" viewBox="0 0 60 60">
+      <rect width="60" height="60" rx="8" fill="#edeaf4"/>
+      <path d="M20 0v60M40 0v60M0 20h60M0 40h60" stroke="white" stroke-width="2"/>
+    </symbol>
+    <symbol id="rule-cat" viewBox="0 0 60 60"><use href="#kitty" x="21" y="21" width="18" height="18"/></symbol>
+    <g id="sides" fill="#665b83"><circle cx="10" cy="30" r="2.5"/><circle cx="50" cy="30" r="2.5"/><circle cx="30" cy="10" r="2.5"/><circle cx="30" cy="50" r="2.5"/></g>
+    <symbol id="rule-lines" viewBox="0 0 60 60">
+        <use href="#rule-base"/><path d="M1 30h58M30 1v58" stroke="#bfaffc" stroke-width="18"/>
+        <path d="M20 20h20v20H20Z" fill="none" stroke="white" stroke-width="2"/>
+        <use href="#sides"/><use href="#rule-cat"/>
+      </symbol>
+    <symbol id="rule-color" viewBox="0 0 60 60">
+        <use href="#rule-base"/><path fill="#74d8c1" d="M1 21h18v18H1zm20 0h18v18H21zm0 20h18v18H21zm20 0h18v18H41z"/>
+        <g fill="#365f60"><circle cx="10" cy="30" r="2.5"/><circle cx="30" cy="50" r="2.5"/><circle cx="50" cy="50" r="2.5"/></g><use href="#rule-cat"/>
+      </symbol>
+    <symbol id="rule-touch" viewBox="0 0 60 60">
+        <use href="#rule-base"/><rect x="1" y="1" width="18" height="18" rx="3" fill="#ffbd87"/>
+        <rect x="41" y="1" width="18" height="18" rx="3" fill="#91c9fa"/>
+        <rect x="1" y="41" width="18" height="18" rx="3" fill="#f7a9d8"/>
+        <rect x="41" y="41" width="18" height="18" rx="3" fill="#74d8c1"/>
+        <use href="#sides"/><use href="#rule-cat"/><g fill="#804636">
+          <circle cx="10" cy="10" r="2.5"/><circle cx="50" cy="10" r="2.5"/><circle cx="10" cy="50" r="2.5"/><circle cx="50" cy="50" r="2.5"/>
+        </g>
+      </symbol>
+    <symbol id="mouse" viewBox="0 0 20 26">
+      <rect x="2" y="1" width="16" height="24" rx="8" fill="white" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M2 11h16M10 1v10" stroke="currentColor" stroke-width="1.5"/>
+      <path fill="currentColor" d="M2 9a8 8 0 0 1 8-8v10H2Z"/>
+    </symbol>
+  </defs>
+</svg>
+<header>
+  <div class="bar wrap">
+    <h1><svg class="logo" viewBox="0 0 74 65" aria-hidden="true"><use href="#kitty" y="3" width="64" height="60"/><use href="#spark" x="55" y="0" width="18" height="18" color="#784bec"/></svg>Meowdoku<span>Solver</span></h1>
+    <nav aria-label="Puzzle options">
+      <button id="how" aria-label="How to play" aria-haspopup="dialog"><svg class="icon"><use href="#help-icon"/></svg><span>How to play</span></button>
+      <button id="settings" aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg class="icon"><use href="#settings-icon"/></svg></button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section class="panel upload" id="upload" aria-labelledby="upload-heading">
+    <div class="intro">
+      <h2 id="upload-heading">Screenshot<br> solver</h2>
+      <svg class="detective" viewBox="0 0 180 138" aria-hidden="true">
+        <path d="M21 110C-6 83 32 33 84 28S175 36 161 88" fill="none" stroke="#b7a2fa" stroke-width="2" stroke-dasharray="5 5"/>
+        <use href="#spark" x="16" y="39" width="20" height="20" color="#9460ed"/>
+        <use href="#spark" x="149" y="55" width="24" height="24" color="#fff"/>
+        <use href="#spark" x="128" y="3" width="20" height="20" color="#8656eb"/>
+        <path d="m47 14 5 10m-15 0 9 6" stroke="#9e7aed" stroke-width="3" stroke-linecap="round"/>
+        <ellipse cx="95" cy="126" rx="70" ry="7" fill="#c8b6f9"/>
+        <path fill="#28253e" d="M54 125q6-42 48-39 34 1 33 34 14-4 11-21c-2-12 12-14 15-3 6 27-14 31-34 30z"/>
+        <g transform="rotate(-7 91 74)">
+          <path fill="#28253e" d="M42 65 45 29Q46 21 53 26L76 43Q90 40 104 43L128 25Q136 19 136 30L138 64Q148 113 91 113 31 113 42 65"/>
+          <path fill="#f6a7bc" d="m51 51 1-17 14 12zm78-1-1-17-14 12z"/>
+          <ellipse cx="112" cy="72" rx="10" ry="12" fill="#fff6cf"/>
+          <ellipse cx="110" cy="73" rx="5" ry="8" fill="#252139"/>
+          <circle cx="112" cy="69" r="2" fill="white"/>
+          <path d="M87 84Q91 82 96 84L91 89Z" fill="#ffadbb"/>
+          <path d="M84 90q4 5 7-1 4 6 8 1" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/>
+          <path d="M116 87h8" stroke="#ffadbb" stroke-width="5" stroke-linecap="round"/>
+          <path d="m131 81 16-3m-16 9 15 4" stroke="#28253e" stroke-linecap="round" stroke-width="2.5"/>
+        </g>
+        <g stroke-linecap="round">
+          <path d="m46 94-22 25" stroke="#28253e" stroke-width="15"/><path d="m42 99-18 20" stroke="#a37aff" stroke-width="8"/>
+          <circle cx="64" cy="78" r="29" fill="#555077" stroke="#28253e" stroke-width="4"/>
+          <circle cx="64" cy="78" r="25.5" fill="none" stroke="#ffd375" stroke-width="4"/>
+          <ellipse cx="65" cy="78" rx="14" ry="16.5" fill="#fff8d9"/>
+          <ellipse cx="67" cy="79" rx="7.5" ry="11" fill="#27223d"/>
+          <circle cx="70" cy="74" r="3.5" fill="white"/>
+          <path d="M45 74q3-11 13-14" stroke="white" stroke-width="3.5" fill="none"/>
+          <path d="M28 112q5-11 14-6 12 7-1 16-8 3-13-10M92 124c0-19 27-19 27 0q-2 6-27 0" fill="#46405f" stroke="#28253e" stroke-width="3"/>
+          <path d="m33 108 4 5m1-7 4 4m60 11v5m7-5v5" stroke="#28253e" stroke-width="2"/>
+        </g>
+      </svg>
     </div>
-  </header>
-  <div class="layout">
-    <section aria-labelledby="size">
-      <div class="status">
-        <div class="board-heading"><h2 id="size">Puzzle board</h2><span class="progress" id="progress"></span></div>
-        <button class="control solve" id="solve" type="button" aria-controls="playback">Solve</button>
-      </div>
-      <div class="board-frame" id="frame">
-        <div class="col-labels" id="col-labels" aria-hidden="true"></div>
-        <div class="row-labels" id="row-labels" aria-hidden="true"></div>
-        <div id="board" class="board" role="grid" aria-label="Meowdoku cells"></div>
-      </div>
-      <div class="playback" id="playback" hidden>
-        <div class="playback-heading">
-          <label for="playback-slider" id="playback-title">Solution playback</label>
-          <span class="step-count" id="playback-step"></span>
+    <button class="primary" id="open-screenshot"><svg class="icon"><use href="#image-icon"/></svg>Solve screenshot</button>
+    <input type="file" id="screenshot-file" accept="image/png,image/jpeg,image/webp" hidden>
+    <p class="drop-note">Drag &amp; drop an image or paste with <kbd id="shortcut">Ctrl V</kbd></p>
+    <p id="file-error" role="alert"></p>
+  </section>
+  <section class="panel game" aria-labelledby="size">
+    <div class="game-head">
+      <label class="picker" id="picker">
+        <span id="level-value"></span><svg class="icon"><use href="#down"/></svg>
+        <select id="puzzle" aria-label="Choose puzzle"></select>
+      </label>
+      <h2 id="size"></h2>
+      <div id="progress" role="status"><svg aria-hidden="true"><use href="#kitty"/></svg><strong id="found">0</strong><span id="total"></span> cats</div>
+    </div>
+    <section class="quick-guide" aria-label="How to play">
+      <ul class="rules" id="rules">
+        <li><svg viewBox="0 0 60 60" aria-hidden="true"><use href="#rule-lines"/></svg><span>One cat per<br>row &amp; column</span></li>
+        <li><svg viewBox="0 0 60 60" aria-hidden="true"><use href="#rule-color"/></svg><span>One cat per<br>color</span></li>
+        <li><svg viewBox="0 0 60 60" aria-hidden="true"><use href="#rule-touch"/></svg><span>No touching,<br>even diagonally</span></li>
+      </ul>
+      <div class="input-guide" id="input-guide">
+        <div class="mouse-help">
+          <span><svg aria-hidden="true"><use href="#mouse"/></svg><b>Left-click</b> <span id="left-action">Place a cat</span></span>
+          <span><svg aria-hidden="true"><use href="#mouse"/></svg><b>Right-click</b> Mark ×</span>
         </div>
-        <div class="transport">
-          <button type="button" class="control" id="playback-play">Play</button>
-          <button type="button" class="control" id="playback-prev" aria-label="Previous step">‹</button>
-          <input id="playback-slider" type="range" min="0" max="0" step="1" value="0" aria-describedby="playback-reason">
-          <button type="button" class="control" id="playback-next" aria-label="Next step">›</button>
-        </div>
-        <p class="step-reason" id="playback-reason" aria-live="polite"></p>
+        <div class="touch-help">Choose <b>Cat</b> or <b>Mark</b>, then tap a square.</div>
+        <div id="review-help" hidden></div>
       </div>
     </section>
-    <aside class="tools" aria-label="Puzzle tools and rules">
-      <div class="block">
-        <div class="section-title" id="action-label">Cell action</div>
-        <div class="pair" role="group" aria-labelledby="action-label">
-          <button class="control" id="cat" aria-pressed="true">Place cat</button>
-          <button class="control" id="cross" aria-pressed="false">Mark ×</button>
+    <div class="board-frame" id="frame">
+      <div class="col-labels" id="col-labels" aria-hidden="true"></div>
+      <div class="row-labels" id="row-labels" aria-hidden="true"></div>
+      <div id="board" class="board" role="grid" aria-label="Meowdoku cells" aria-describedby="rules input-guide mode-help"></div>
+    </div>
+    <div class="actions" role="group" aria-label="Board actions">
+      <div class="modes">
+        <button id="cat" aria-pressed="true" aria-label="Place cat" title="Place cat (C)"><svg class="face"><use href="#kitty"/></svg>Cat</button>
+        <button id="cross" aria-pressed="false" aria-label="Mark ×" title="Mark a cell (X)"><svg class="icon"><use href="#cancel"/></svg>Mark</button>
+      </div>
+      <button id="undo" title="Undo"><svg class="icon"><use href="#undo-icon"/></svg>Undo</button>
+      <button id="reset" aria-label="Reset board" title="Reset board"><svg class="icon"><use href="#reset-icon"/></svg>Reset</button>
+      <button id="check" aria-label="Check board"><svg class="icon"><use href="#check-icon"/></svg>Check</button>
+    </div>
+    <p class="mode-help" id="mode-help"></p>
+    <div id="tracker" aria-label="Regions"></div>
+  </section>
+  <section class="panel assist" aria-label="Board solver">
+    <div id="tools">
+      <h2><svg class="icon"><use href="#wand"/></svg>Board solver</h2>
+      <p>See the full solution or take one hint at a time.</p>
+      <div class="controls">
+        <button id="solve" aria-controls="playback"><svg class="icon"><use href="#wand"/></svg><span id="solve-label">Solve board</span></button>
+        <button id="hint"><svg class="icon"><use href="#bulb"/></svg>Next hint</button>
+      </div>
+    </div>
+    <div id="playback" hidden>
+      <div class="playback-heading"><label for="playback-slider" id="playback-title"></label><span id="playback-step"></span></div>
+      <div class="transport">
+        <button id="playback-play">Play</button>
+        <button id="playback-prev" aria-label="Previous step">‹</button>
+        <input id="playback-slider" type="range" min="0" max="0" step="1" value="0" aria-describedby="playback-reason">
+        <button id="playback-next" aria-label="Next step">›</button>
+      </div>
+      <p id="playback-reason" aria-live="polite"></p>
+      <button id="back"><svg class="icon"><use href="#undo-icon"/></svg>Back to my board</button>
+    </div>
+    <p id="hint-detail" role="status"></p>
+    <button id="apply-hint" hidden>Apply hint</button>
+    <p id="feedback" role="status"></p>
+  </section>
+  <section class="panel generator" aria-labelledby="generate-heading">
+    <h2 id="generate-heading"><svg class="icon"><use href="#dice"/></svg>Generate new level</h2>
+    <p>Choose a size for a random puzzle with one solution.</p>
+    <div class="controls">
+      <label class="size-picker">
+        <svg class="icon"><use href="#grid-icon"/></svg>
+        <select id="new-size" aria-label="New board size">
+          <option value="4">4 × 4</option><option value="5">5 × 5</option><option value="6">6 × 6</option>
+          <option value="7">7 × 7</option><option value="8" selected>8 × 8</option>
+          <option value="9">9 × 9</option><option value="10">10 × 10</option>
+        </select>
+        <svg class="icon"><use href="#down"/></svg>
+      </label>
+      <button id="generate"><svg class="icon"><use href="#shuffle"/></svg>Generate</button>
+    </div>
+    <span class="sr-only" id="generated" role="status"></span>
+  </section>
+  <dialog id="instructions" aria-labelledby="rules-heading">
+    <div class="dialog-heading"><h2 id="rules-heading">How to play</h2>
+      <button id="close-how" aria-label="Close instructions"><svg class="icon"><use href="#cancel"/></svg></button>
+    </div>
+    <p>Find a spot for every cat. An 8 × 8 puzzle needs eight cats.</p>
+    <h3>Three rules</h3>
+    <p class="example-rule">
+      <svg viewBox="0 0 60 60" aria-hidden="true"><use href="#rule-lines"/></svg>
+      <span><b>One per row and column.</b> Once you place a cat, the rest of its row and column are off limits.</span>
+    </p>
+    <p class="example-rule">
+      <svg viewBox="0 0 60 60" aria-hidden="true"><use href="#rule-color"/></svg>
+      <span><b>One per color.</b> All squares of the same color form one region. Even a region with just one square needs a cat.</span>
+    </p>
+    <p class="example-rule">
+      <svg viewBox="0 0 60 60" aria-hidden="true"><use href="#rule-touch"/></svg>
+      <span><b>No touching.</b> A cat blocks all eight neighboring squares, including the four diagonals, even across colors.</span>
+    </p>
+    <h3>Playing a board</h3>
+    <p><b>Left-click</b> or tap to use the selected tool. <b>Cat</b> places a cat. <b>Mark</b> rules out a square with an ×. <b>Right-click</b> always marks a square. Repeat the same action to clear it.</p>
+    <p><b>Dots</b> appear automatically on blocked squares. They update when you move a cat. Your × marks stay until you clear them.</p>
+    <p><b>Check</b> flags cats that break a rule. <b>Undo</b> reverses your last move. <b>Reset</b> clears the board, including the three practice cats.</p>
+    <details><summary>Hints and solutions</summary>
+      <p><b>Next hint</b> explains a deduction based on your cats and × marks. <b>Apply hint</b> makes that move. On the grid, r2c3 means row 2, column 3.</p>
+      <p><b>Solve board</b> uses your current moves. Drag the slider or choose <b>Replay</b> to review each step. <b>Back to my board</b> restores your moves.</p>
+      <p><b>Solve screenshot</b> reads the full grid with white gaps between tiles. It ignores existing marks and solves the empty board on your device.</p>
+    </details>
+    <details><summary>Keyboard controls</summary><p>Arrow keys move between squares. Enter or Space uses the selected action. C places a cat, X marks a square, and Delete clears it. Ctrl+Z or ⌘Z undoes a move.</p></details>
+    <details><summary>New levels and saved boards</summary>
+      <p>Choose a size and press <b>Generate</b>. Switch levels by selecting the name above the board. To keep a puzzle after reloading, use <b>Settings → Board files → Save board</b>.</p>
+    </details>
+  </dialog>
+  <dialog id="preferences" aria-labelledby="settings-heading">
+    <div class="dialog-heading">
+      <h2 id="settings-heading">Settings</h2>
+      <button id="close-settings" aria-label="Close settings"><svg class="icon"><use href="#cancel"/></svg></button>
+    </div>
+    <label class="setting">Coordinates &amp; region letters<input type="checkbox" id="show-labels"></label>
+    <label class="setting">Show blocked cells<input type="checkbox" id="show-blocks" checked></label>
+    <label class="setting">Show region tracker<input type="checkbox" id="show-tracker"></label>
+    <p>Hints and playback show coordinates automatically.</p>
+    <details id="board-files"><summary>Board files</summary>
+      <p>Save this puzzle as a .txt file to play again or share. The file keeps the layout only. Open a saved board to start fresh.</p>
+      <div class="controls">
+        <button id="save-map">Save board</button>
+        <button id="open-map"><svg class="icon"><use href="#file-icon"/></svg>Open board</button>
+      </div>
+      <input type="file" id="map-file" accept=".txt,text/plain" hidden>
+      <p id="map-error" role="alert"></p>
+      <div class="sample">
+        <pre id="sample-map" aria-label="Example text for a 5 by 5 board"></pre>
+        <div><p>Each letter represents one color. This 5 × 5 board uses five letters, one per square, with no spaces.</p>
+          <button id="try-example">Play example</button>
         </div>
-        <p class="instructions">Tap a cell to use the selected action. Tap it again to clear. A dot marks a cell blocked by a cat. An × is a saved note.</p>
       </div>
-      <div class="block">
-        <div class="section-title">Check your work</div>
-        <div class="pair"><button class="control" id="undo">Undo</button><button class="control" id="reset">Reset</button></div>
-        <button class="control primary" id="check">Check board</button>
-        <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
-      </div>
-      <div class="block hint-tools">
-        <div class="section-title">Logic hint</div>
-        <div class="pair"><button class="control" id="hint">Next hint</button><button class="control" id="apply-hint" hidden>Apply hint</button></div>
-        <p class="feedback" id="hint-detail" role="status" aria-live="polite"></p>
-      </div>
-      <div class="block rules">
-        <div class="section-title">Rules</div>
-        <p class="instructions">Place one cat in every row, column and colored region. Leave a gap between cats, including diagonally. Letters identify regions.</p>
-        <details><summary>Keyboard controls</summary><p>Arrow keys move between cells. Enter or Space uses the selected action. C places a cat, X marks a cell, and Delete clears it. Ctrl+Z or ⌘Z undoes a move.</p></details>
-      </div>
-    </aside>
-  </div>
+    </details>
+  </dialog>
   <noscript>Enable JavaScript to play this puzzle.</noscript>
 </main>
 <script>
 'use strict';
 const boards = [
-  {"name": "Generated · 8 × 8", "rows": ["FDDDDDDD", "DDDDDAAB", "DDGGGGHB", "DDGGGGHH", "DDDHHHHH", "CCDDDHHH", "CCDDDDEH", "DDDDDDDD"],
+  {"name": "Practice board · 8 × 8", "rows": ["BGGGFDDD","BBBGFFDD","BBBGGGGG","CCBEGHHH","CEEEGHHH","CCAAHHHH","AAAAAHHH","AAAHHHHH"],
+   "exampleCats": [[2,6],[3,2],[7,4]]},
+  {"name": "Luna’s Garden · 8 × 8", "rows": ["FDDDDDDD", "DDDDDAAB", "DDGGGGHB", "DDGGGGHH", "DDDHHHHH", "CCDDDHHH", "CCDDDDEH", "DDDDDDDD"],
    "trace": [
      {"action": "cat", "targets": [0], "reason": "F occupies only row 1 column 1."},
      {"action": "cat", "targets": [54], "reason": "E occupies only row 7 column 7."},
@@ -215,7 +521,7 @@ const boards = [
      {"action": "cat", "targets": [36], "reason": "The cat at row 4 column 3 excludes row 5 column 4 diagonally, leaving row 5 column 5."},
      {"action": "cat", "targets": [59], "reason": "Column 4 is the only unused column and the only candidate in row 8."}
    ]},
-  {"name": "Generated · 5 × 5", "rows": ["CCCBB", "CCDBB", "EDDBB", "DDDBB", "DDBBA"],
+  {"name": "Mochi’s Loft · 5 × 5", "rows": ["CCCBB", "CCDBB", "EDDBB", "DDDBB", "DDBBA"],
    "trace": [
      {"action": "cat", "targets": [10], "reason": "Color E occupies only row 3 column 1."},
      {"action": "cat", "targets": [24], "reason": "Color A occupies only row 5 column 5."},
@@ -223,7 +529,7 @@ const boards = [
      {"action": "cat", "targets": [8], "reason": "Row 2 has only column 4 remaining."},
      {"action": "cat", "targets": [1], "reason": "Row 1 has only column 2 remaining."}
    ]},
-  {"name": "Generated · 7 × 7", "rows": ["FFGEEEE", "FFGEEEE", "FFFAAEC", "FFFAAAF", "FDFFAFF", "FFFFBFF", "FFFFFFF"],
+  {"name": "Miso’s Café · 7 × 7", "rows": ["FFGEEEE", "FFGEEEE", "FFFAAEC", "FFFAAAF", "FDFFAFF", "FFFFBFF", "FFFFFFF"],
    "trace": [
      {"action": "cat", "targets": [20], "reason": "Color C occupies only row 3 column 7."},
      {"action": "cat", "targets": [39], "reason": "Color B occupies only row 6 column 5."},
@@ -233,7 +539,7 @@ const boards = [
      {"action": "cat", "targets": [29], "reason": "Color D occupies only row 5 column 2."},
      {"action": "cat", "targets": [42], "reason": "Row 7 has only column 1 remaining."}
    ]},
-  {"name": "Generated · 9 × 9", "rows": ["AAAAHHBGG", "AAAABBBGG", "AEEAAAGGG", "AAAAAAAGG", "CADDGAGGG", "DDDDGGGGG", "DDDDGGGGG", "DDDDGFFFG", "IIDDDFFFG"],
+  {"name": "Pepper’s Pier · 9 × 9", "rows": ["AAAAHHBGG", "AAAABBBGG", "AEEAAAGGG", "AAAAAAAGG", "CADDGAGGG", "DDDDGGGGG", "DDDDGGGGG", "DDDDGFFFG", "IIDDDFFFG"],
    "trace": [
      {"action": "cat", "targets": [36], "reason": "Color C has only one cell."},
      {"action": "cat", "targets": [73], "reason": "The cat in column 1 leaves only row 9 column 2 for color I."},
@@ -269,15 +575,15 @@ const bundledBoardCount = boards.length;
 const get = id => document.getElementById(id);
 const puzzle = get('puzzle');
 const board = get('board');
-const progress = get('progress');
 const feedback = get('feedback');
-const palette = ['#f0c260','#a6cfbe','#cdabd9','#a9c7e9','#eea891','#c2d58b',
-                 '#e8acc7','#9ad3d3','#c3b5a2','#bbc0e6','#d7cf8d','#c5c7cd','#df9466','#81b6df','#ad89bc','#76b490'];
+const palette = ['#91c9fa','#bdadfa','#ffbd87','#ff959b','#f7a9d8','#ffda74',
+                 '#74d8c1','#b7df87','#9eabf1','#e2a37b','#78cee8','#dc89b3','#a997d4','#75b190','#e6bd50','#c27d78'];
 const sessions = new Map();
 let current = 0;
 let mode = 'cat';
 let selectedCell = 0;
 let cells = [];
+const regionIcons = new Map();
 let issues = new Set();
 let pendingHint = null;
 let hintVersion = 0;
@@ -295,7 +601,9 @@ function makeSession(data) {
   const initial = Array(n*n).fill('');
   for (const cell of data.marks || []) initial[index(cell)] = 'cross';
   for (const i of fixed) initial[i] = 'cat';
-  return {initial, values: initial.slice(), history: [], fixed, playback: null};
+  const values = initial.slice();
+  for (const cell of data.exampleCats || []) values[index(cell)] = 'cat';
+  return {initial, values, history: [], fixed, playback: null};
 }
 
 function lightInk(hex) {
@@ -319,8 +627,33 @@ function switchBoard(index) {
   const labels = Array.from(new Set(data.rows.join(''))).sort();
   const colors = data.colors || {};
   const paletteByLabel = Object.fromEntries(labels.map((label,i) => [label,colors[label] || palette[i % palette.length]]));
+  puzzle.value = String(index);
+  get('level-value').textContent = boardTitle(data.name);
+  get('picker').title = data.name;
+  get('total').textContent = '/ '+n;
+  const tracker = get('tracker');
+  tracker.replaceChildren();
+  regionIcons.clear();
+  for (const label of labels) {
+    const icon = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    icon.setAttribute('class','unfilled');
+    icon.setAttribute('role','img');
+    icon.setAttribute('aria-label','Region '+label+', empty');
+    icon.style.color = paletteByLabel[label];
+    const shape = document.createElementNS(icon.namespaceURI,'use');
+    shape.setAttribute('href','#silhouette');
+    const badge = document.createElementNS(icon.namespaceURI,'circle');
+    badge.setAttribute('cx','80%');
+    badge.setAttribute('cy','78%');
+    badge.setAttribute('r','17%');
+    badge.setAttribute('fill','currentColor');
+    badge.setAttribute('stroke','white');
+    icon.append(shape, badge);
+    tracker.append(icon);
+    regionIcons.set(label, shape);
+  }
   get('frame').style.setProperty('--n',n);
-  get('size').textContent = n + ' × ' + n + ' board';
+  get('size').textContent = n + ' × ' + n;
   for (const id of ['col-labels','row-labels']) {
     get(id).replaceChildren(...Array.from({length:n}, (_,i) => {
       const label = document.createElement('span'); label.textContent = i+1; return label;
@@ -343,10 +676,6 @@ function switchBoard(index) {
       const color = paletteByLabel[region];
       cell.style.backgroundColor = color;
       if (lightInk(color)) { cell.classList.add('light-ink'); cell.style.color = '#fff'; }
-      if (r===n-1) cell.classList.add('end-row');
-      else if (data.rows[r+1][c]!==region) cell.classList.add('region-bottom');
-      if (c===n-1) cell.classList.add('end-col');
-      else if (data.rows[r][c+1]!==region) cell.classList.add('region-right');
       const letter = document.createElement('span');
       letter.className = 'letter'; letter.textContent = region;
       const mark = document.createElement('span'); mark.className = 'mark';
@@ -374,12 +703,20 @@ function paint() {
   const n = rows.length;
   const {blocked} = candidateBoard(rows,values);
   const highlights = new Set(frame?.targets || pendingHint?.targets || []);
+  const occupied = new Set();
+  get('frame').classList.toggle('annotated', get('show-labels').checked || Boolean(frame || pendingHint));
+  board.classList.toggle('hide-blocks', !get('show-blocks').checked);
   for (const [i,cell] of cells.entries()) {
     const r = Math.floor(i/n), c = i%n, value = values[i];
     const mark = cell.lastElementChild;
     const auto = !value && blocked.has(i);
-    mark.className = value==='cat' ? 'mark cat' : auto ? 'mark auto-block' : 'mark';
-    mark.textContent = value==='cat' ? '🐈' : value==='cross' ? '×' : auto ? '•' : '';
+    if (value==='cat') occupied.add(rows[r][c]);
+    const markClass = value ? 'mark '+value : auto ? 'mark auto-block' : 'mark';
+    if (mark.className !== markClass) {
+      mark.className = markClass;
+      if (value==='cat') mark.innerHTML = '<svg class="face" aria-hidden="true"><use href="#kitty"/></svg>';
+      else mark.textContent = '';
+    }
     cell.classList.toggle('hint-target',highlights.has(i));
     cell.classList.toggle('conflict',issues.has(i));
     cell.classList.toggle('fixed',fixed.has(i));
@@ -390,12 +727,21 @@ function paint() {
     if (issues.has(i)) text += ', conflicts with another cat';
     cell.setAttribute('aria-label',text);
   }
-  progress.textContent = values.filter(v => v==='cat').length+' / '+n+' cats';
+  get('found').textContent = values.filter(v => v==='cat').length;
+  get('tracker').hidden = !get('show-tracker').checked;
+  for (const [label, shape] of regionIcons) {
+    const filled = occupied.has(label);
+    shape.setAttribute('href', filled ? '#kitty' : '#silhouette');
+    shape.parentNode.classList.toggle('unfilled', !filled);
+    shape.parentNode.setAttribute('aria-label','Region '+label+(filled?', occupied':', empty'));
+  }
   board.setAttribute('aria-readonly', String(readOnly));
   for (const id of ['cat','cross','check','hint','apply-hint']) get(id).disabled = readOnly;
   get('undo').disabled = readOnly || !history.length;
   get('reset').disabled = readOnly || values.every((v,i) => v===initial[i]);
-  get('solve').textContent = solveJob ? 'Cancel' : playback ? 'Back to my board' : 'Solve';
+  get('tools').hidden = Boolean(playback);
+  updateModeHelp();
+  get('solve-label').textContent = solveJob ? 'Cancel' : 'Solve board';
   get('solve').setAttribute('aria-expanded',String(Boolean(playback)));
   get('playback').hidden = !playback;
   if (playback) {
@@ -989,8 +1335,22 @@ function togglePlay() {
   paint();
 }
 
+function updateModeHelp() {
+  get('left-action').textContent = mode==='cat' ? 'Place a cat' : 'Mark ×';
+  const readOnly = Boolean(solveJob || state().playback);
+  get('input-guide').classList.toggle('readonly',readOnly);
+  get('review-help').hidden = !readOnly;
+  get('review-help').textContent = solveJob ? 'Solving this board…' : 'Use the slider to review each step.';
+  let help = 'Repeat the same action to clear a square.';
+  if (solveJob) help = 'Choose Cancel to stop solving.';
+  if (state().playback) help = 'Choose Back to my board to keep playing.';
+  if (get('show-blocks').checked) help += ' Dots show blocked squares.';
+  get('mode-help').textContent = help;
+}
+
 function changeMode(next) {
   mode = next;
+  updateModeHelp();
   for (const id of ['cat','cross']) get(id).setAttribute('aria-pressed',String(mode===id));
 }
 
@@ -1035,6 +1395,135 @@ function layoutKey(rows) {
   }).join('');
 }
 
+// Stop at the second solution. Only the generator uses this small-board counter.
+function countSolutions(rows) {
+  const n = rows.length;
+  // Visit the smallest regions first. A placement consumes its row and
+  // column and blocks both diagonals in the two neighboring rows.
+  const regions = Array.from({length:n},()=>[]);
+  for (let r=0;r<n;r++) for (let c=0;c<n;c++) {
+    regions[rows[r].charCodeAt(c)-65].push([r+1,1<<c]);
+  }
+  regions.sort((a,b)=>a.length-b.length);
+  const occupied = new Int32Array(n+2);
+  let count = 0;
+  function visit(index, used) {
+    if (index===n) { count++; return; }
+    for (const [row,bit] of regions[index]) {
+      if ((bit & used) || occupied[row]) continue;
+      if (((bit<<1) | (bit>>1)) & (occupied[row-1] | occupied[row+1])) continue;
+      occupied[row] = bit;
+      visit(index+1,used|bit);
+      occupied[row] = 0;
+      if (count===2) return;
+    }
+  }
+  visit(0,0);
+  return count;
+}
+
+function randomLayout(n, pinned) {
+  const shuffle = list => {
+    for (let i=list.length-1;i>0;i--) {
+      const j = Math.floor(Math.random()*(i+1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  };
+  // Start with a legal placement. Grow each region from exactly one cat.
+  const columns = Array.from({length:n}, (_,i)=>i);
+  do { shuffle(columns); } while (columns.some((c,i)=>Math.abs(c-columns[i-1])===1));
+  const labels = shuffle(columns.slice());
+  const grid = Array(n*n).fill('');
+  const edges = columns.map(()=>[]);
+  const speeds = columns.map(()=>0.08+Math.random()**2);
+  function claim(i, region) {
+    grid[i] = String.fromCharCode(65+region);
+    if (region<pinned) return;
+    const frontier = edges[region];
+    if (i>=n && !grid[i-n]) frontier.push(i-n);
+    if (i<n*n-n && !grid[i+n]) frontier.push(i+n);
+    if (i%n && !grid[i-1]) frontier.push(i-1);
+    if (i%n!==n-1 && !grid[i+1]) frontier.push(i+1);
+  }
+  columns.forEach((c,r)=>claim(r*n+c, labels[r]));
+  while (true) {
+    const sum = speeds.reduce((s,v,i)=>s+(edges[i].length ? v : 0), 0);
+    if (!sum) break;
+    let roll = Math.random()*sum;
+    const region = edges.findIndex((edge,i)=>edge.length && (roll-=speeds[i])<=0);
+    const frontier = edges[region];
+    const [i] = frontier.splice(Math.floor(Math.random()*frontier.length),1);
+    if (!grid[i]) claim(i,region);
+  }
+  return columns.map((_,r)=>grid.slice(r*n,r*n+n).join(''));
+}
+
+function generateLevel(n, previous) {
+  if (!Number.isInteger(n) || n<4 || n>10) throw new RangeError('Choose a size from 4 to 10.');
+  // If free growth gives too many solutions, keep more seeds as singletons.
+  // With n-1 pinned cats, the last row and column force the final placement.
+  for (let pinned=0; pinned<n; pinned++) {
+    for (let attempt=0; attempt<(pinned ? 12 : 80); attempt++) {
+      const rows = randomLayout(n,pinned);
+      if (countSolutions(rows)!==1) continue;
+      const balanced = balanceRegions(rows);
+      if (layoutKey(balanced)!==previous) return balanced;
+    }
+  }
+  throw new Error('Could not make a different board. Try again.');
+}
+
+// Give small regions more room when a boundary can move without changing
+// connectivity or introducing another solution.
+function balanceRegions(rows) {
+  const n = rows.length;
+  for (let pass=0; pass<4; pass++) {
+    const counts = {};
+    for (const c of rows.join('')) counts[c] = (counts[c] || 0)+1;
+    let changed = false;
+    for (let r=0;r<n;r++) for (let c=0;c<n;c++) {
+      const old = rows[r][c];
+      if (counts[old]<=n) continue;
+      for (const label of [rows[r-1]?.[c],rows[r+1]?.[c],rows[r][c-1],rows[r][c+1]]) {
+        if (!label || counts[label]>=n || counts[old]-counts[label]<3) continue;
+        const candidate = rows.slice();
+        candidate[r] = rows[r].slice(0,c)+label+rows[r].slice(c+1);
+        try { parseMap(candidate.join('\n')); } catch { continue; }
+        if (countSolutions(candidate)!==1) continue;
+        rows = candidate;
+        counts[old]--; counts[label]++;
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) break;
+  }
+  return rows;
+}
+
+function boardTitle(name) {
+  return name.replace(/ · \d+ × \d+$/, '');
+}
+
+// Draw from all cat/place pairs without replacement, even across sizes.
+const catNames = ['Mochi','Miso','Luna','Pepper','Boba','Bean','Tofu','Nori','Pip','Coco',
+  'Cleo','Milo','Basil','Ziggy','Poppy','Olive','Maple','Mango','Fig','Chai'];
+const places = ['Loft','Café','Garden','Pier','Bakery','Attic','Den','Cabin','Cove','Porch',
+  'Nook','Grove','Studio','Bistro','Library','Terrace','Market','Lodge','Pond','Orchard'];
+
+function newLevelName(existing, n) {
+  const used = new Set(existing.map(board=>boardTitle(board.name)));
+  for (let round=1; ; round++) {
+    const available = [];
+    for (const cat of catNames) for (const place of places) {
+      const title = cat+'’s '+place+(round===1 ? '' : ' '+round);
+      if (!used.has(title)) available.push(title);
+    }
+    if (available.length) return available[Math.floor(Math.random()*available.length)]+' · '+n+' × '+n;
+  }
+}
+
 const screenshotStore = 'meowdoku.screenshots.v1';
 function savedScreenshots() {
   const entries = JSON.parse(localStorage.getItem(screenshotStore) || '[]');
@@ -1058,7 +1547,7 @@ function restoreScreenshots() {
 
 // Read a square lattice of separated, colored tiles from a decoded screenshot.
 // The white gutters keep tiles of the same region geometrically distinct.
-function recognizeScreenshot({width, height, data}) {
+function recognizeScreenshot({width, height, data}, filterBrightGaps = false) {
   const pixels = width * height;
   const failure = 'Could not identify a complete square board. Include all its colored tiles and white gaps, or crop closer to the board.';
   if (!pixels || data.length !== pixels * 4) throw new Error(failure);
@@ -1067,7 +1556,8 @@ function recognizeScreenshot({width, height, data}) {
     const k = 4*i, r = data[k], g = data[k+1], b = data[k+2];
     // JPEG chroma can bleed across a white gutter while it stays bright.
     const low = Math.min(r,g,b);
-    mask[i] = data[k+3] > 180 && low < 210 && Math.max(r,g,b)-low >= 30;
+    mask[i] = data[k+3] > 180 && low < 210 && Math.max(r,g,b)-low >= 30
+      && (!filterBrightGaps || r+g+b < 3*220);
   }
 
   const queue = new Int32Array(pixels), tiles = [];
@@ -1123,9 +1613,12 @@ function recognizeScreenshot({width, height, data}) {
 
   function tileColor(tile) {
     const samples = [];
-    for (const fy of [-.33,-.17,0,.17,.33]) {
-      for (const fx of [-.33,-.17,0,.17,.33]) {
-        const k = 4*(Math.round(tile.y+fy*tile.h)*width + Math.round(tile.x+fx*tile.w));
+    // Stay inside the rounded edges and outside the cat or X in the center.
+    // The perimeter of a 7 × 7 sampling grid gives 24 background samples.
+    for (let y = -3; y <= 3; y++) {
+      for (let x = -3; x <= 3; x++) {
+        if (Math.max(Math.abs(x),Math.abs(y)) !== 3) continue;
+        const k = 4*(Math.round(tile.y+y*.13*tile.h)*width + Math.round(tile.x+x*.13*tile.w));
         samples.push([data[k],data[k+1],data[k+2]]);
       }
     }
@@ -1172,6 +1665,11 @@ function recognizeScreenshot({width, height, data}) {
   }
   const matches = [...lattices.values()].map(extract).filter(Boolean);
   if (matches.length > 1) throw new Error('Found multiple boards. Crop to a single complete board.');
+  // On compressed thumbnails, a tinted pixel can join two tiles across a
+  // one-pixel gutter. Retry once, keeping the same grid and region checks.
+  if (!matches.length && !filterBrightGaps) {
+    return recognizeScreenshot({width,height,data}, true);
+  }
   if (!matches.length) throw new Error(failure);
   return matches[0];
 }
@@ -1237,6 +1735,29 @@ function imageFile(transfer) {
   return Array.from(transfer?.items || []).find(x=>x.kind==='file' && x.type.startsWith('image/'))?.getAsFile();
 }
 
+get('generate').addEventListener('click', () => {
+  const n = Number(get('new-size').value);
+  let rows;
+  try {
+    rows = generateLevel(n,layoutKey(spec().rows));
+  } catch (error) {
+    get('generated').textContent = error.message;
+    feedback.textContent = error.message;
+    feedback.dataset.kind = 'issue';
+    return;
+  }
+  const name = newLevelName(boards,n);
+  const data = {name,rows}, index = boards.length;
+  boards.push(data);
+  addOption(index,data);
+  switchBoard(index);
+  changeMode('cat');
+  get('generated').textContent = name+' ready. One solution.';
+  if (matchMedia('(max-width: 800px)').matches) get('picker').scrollIntoView({block:'start'});
+});
+get('how').addEventListener('click',()=>get('instructions').showModal());
+get('close-how').addEventListener('click',()=>get('instructions').close());
+if (/Mac|iPhone|iPad/.test(navigator.platform)) get('shortcut').textContent = '⌘ V';
 restoreScreenshots();
 for (const [i,data] of boards.entries()) addOption(i,data);
 if (boards.length) switchBoard(0);
@@ -1253,34 +1774,74 @@ document.addEventListener('paste',async e=>{
   if (file) { e.preventDefault(); await importImageFile(file); }
 });
 document.addEventListener('dragover',e=>{
-  if (Array.from(e.dataTransfer?.types || []).includes('Files')) e.preventDefault();
+  if (Array.from(e.dataTransfer?.types || []).includes('Files')) {
+    e.preventDefault();
+    get('upload').classList.add('dragging');
+  }
+});
+document.addEventListener('dragleave', e=>{
+  if (!e.relatedTarget) get('upload').classList.remove('dragging');
 });
 document.addEventListener('drop',async e=>{
+  get('upload').classList.remove('dragging');
   if (!Array.from(e.dataTransfer?.types || []).includes('Files')) return;
   e.preventDefault();
   const file = imageFile(e.dataTransfer);
   if (file) await importImageFile(file);
 });
+const sampleIndex = boards.findIndex(b=>b.rows.length===5);
+get('sample-map').textContent = boards[sampleIndex].rows.join('\n');
+function openBoardFile(name,rows) {
+  const used = new Set(boards.map(b=>boardTitle(b.name)));
+  let title = name;
+  for (let copy=2;used.has(title);copy++) title = name+' ('+copy+')';
+  const data = {name:title+' · '+rows.length+' × '+rows.length, rows};
+  const i = boards.push(data)-1;
+  addOption(i,data);
+  get('preferences').close();
+  switchBoard(i);
+  changeMode('cat');
+}
+get('try-example').addEventListener('click',()=>{
+  get('preferences').close();
+  switchBoard(sampleIndex);
+  changeMode('cat');
+});
+get('save-map').addEventListener('click',()=>{
+  const file = new Blob([spec().rows.join('\n')+'\n'],{type:'text/plain'});
+  const link = document.createElement('a');
+  link.download = boardTitle(spec().name).replace(/[\\/:*?"<>|]/g,'-')+'.txt';
+  link.href = URL.createObjectURL(file);
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+});
 get('map-file').addEventListener('change',async e => {
   const file = e.target.files[0];
   if (!file) return;
   const version = ++importVersion;
-  const error = get('file-error');
+  e.target.value = '';
+  const error = get('map-error');
   error.textContent = '';
   try {
     const rows = parseMap(await file.text());
-    if (version!==importVersion) return;
-    const data = {name:file.name,rows}, i = boards.length;
-    boards.push(data); addOption(i,data); puzzle.value = String(i); switchBoard(i);
-    feedback.textContent = file.name+' loaded.';
-  } catch (err) { if (version===importVersion) error.textContent = 'Could not load this map. '+err.message; }
-  e.target.value = '';
+    if (version!==importVersion || !get('preferences').open) return;
+    openBoardFile(file.name.replace(/\.txt$/i,'') || 'Saved board', rows);
+  } catch (err) {
+    if (version===importVersion) error.textContent = 'Could not open this board. '+err.message;
+  }
 });
 for (const id of ['cat','cross']) get(id).addEventListener('click',() => changeMode(id));
 get('undo').addEventListener('click',undo);
 get('hint').addEventListener('click',requestHint);
 get('apply-hint').addEventListener('click',applyHint);
 get('solve').addEventListener('click',toggleSolve);
+get('back').addEventListener('click',toggleSolve);
+get('settings').addEventListener('click',()=>{
+  get('map-error').textContent = '';
+  get('preferences').showModal();
+});
+get('close-settings').addEventListener('click',()=>get('preferences').close());
+for (const id of ['show-labels','show-blocks','show-tracker']) get(id).addEventListener('change',paint);
 get('playback-slider').addEventListener('input',e=>seekStep(Number(e.target.value)));
 get('playback-prev').addEventListener('click',()=>seekStep(state().playback.index-1));
 get('playback-next').addEventListener('click',()=>seekStep(state().playback.index+1));
@@ -1315,6 +1876,7 @@ board.addEventListener('keydown',e => {
   if (Object.hasOwn(actions,key)) { e.preventDefault(); edit(i,actions[key]); }
 });
 document.addEventListener('keydown',e => {
+  if (get('preferences').open || get('instructions').open) return;
   if (boards.length && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase()==='z') {
     e.preventDefault(); undo();
   }

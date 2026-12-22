@@ -35,6 +35,11 @@ async function test() {
     const blank = Array(board.rows.length**2).fill('');
     const playback = await buildPlayback(board.rows, blank, board.trace, () => false);
     assert.ok(playback, board.name);
+    if (board.exampleCats) {
+      const cats = playback.frames.at(-1).values.flatMap((v,i) => v==='cat' ? [i%board.rows.length+1] : []);
+      assert.equal(cats.join(','), '8,6,2,5,3,1,4,7');
+      for (const [r,c] of board.exampleCats) assert.equal(cats[r-1],c);
+    }
   }
 
   const rows = read('puzzles/challenge-14.txt').toString().trim().split(/\r?\n/);

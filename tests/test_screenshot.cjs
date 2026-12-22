@@ -42,6 +42,20 @@ assert.equal(board.rows.length, rows.length);
 for (const [r,row] of rows.entries()) {
   for (const [c,color] of [...row].entries()) assert.equal(board.colors[board.rows[r][c]], colors[color]);
 }
+
+// A large cat covers the center, leaving a three-pixel border of the tile.
+// Compression can also tint the bright gap enough to connect adjacent tiles.
+const marked = screenshot(rows);
+for (let y=3; y<15; y++) {
+  for (let x=3; x<15; x++) {
+    const offset = 4*((32+y)*marked.width+12+20+x);
+    marked.data.set(y<10 ? [30,30,30] : [245,245,245],offset);
+  }
+}
+assert.deepEqual(recognize(marked),board);
+for (const x of [30,31]) marked.data.set([246,242,196],4*(40*marked.width+x));
+assert.deepEqual(recognize(marked),board);
+
 function replaceFirstCell(label) { return [label+rows[0].slice(1), ...rows.slice(1)]; }
 assert.throws(() => recognize(screenshot(replaceFirstCell('G'))), /complete square board/);
 assert.throws(() => recognize(screenshot(replaceFirstCell('.'))), /complete square board/);

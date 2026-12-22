@@ -1,6 +1,6 @@
 # Meowdoku Solver
 
-Paste a screenshot to solve a Meowdoku puzzle, or take one hint at a time. The entire solver runs offline in a single HTML file. A Python command line tool can also solve, generate and check boards.
+Paste a screenshot for a step-by-step solution or generate a fresh puzzle to play. The entire solver runs offline in a single HTML file. A Python command line tool can also solve, generate and check boards.
 
 [**Open the solver**](https://mikelmh025.github.io/meowdoku-solver/) · [Download ZIP](https://github.com/mikelmh025/meowdoku-solver/archive/refs/heads/main.zip) · [Python quick start](#python-quick-start) · [中文说明](docs/zh.md)
 
@@ -11,8 +11,12 @@ Place one cat in each row, column and colored region. Cats cannot touch, even di
 ## Try it in your browser
 
 1. [Open the browser app](https://mikelmh025.github.io/meowdoku-solver/). For offline use, unzip the download and open `index.html` in a browser. You can also open the copy in a clone of this repository.
-2. Paste or drop a screenshot, choose **Solve screenshot**, or use **Load .txt** for a region map. For screenshots, include the entire grid with white gaps between tiles. The reader extracts the colors and starts from the empty board.
-3. Choose **Next hint** for a single deduction or **Solve** to see the answer. Use the slider to review each step. **Back to my board** restores your moves and notes.
+2. Paste or drop a screenshot, or choose **Solve screenshot** to pick an image. For screenshots, include the entire grid with white gaps between tiles. The reader extracts the colors and starts from the empty board.
+3. Choose **Next hint** for a single deduction or **Solve board** to see the answer. Use the slider to review each step. **Back to my board** restores your moves and notes.
+4. Under **Generate new level**, pick a size from 4 × 4 to 10 × 10 and click **Generate**. Each board has connected regions and exactly one solution. Each new puzzle gets its own name. Select the name above the grid to switch boards without losing moves during this session.
+5. To keep a puzzle after reloading, choose **Settings → Board files → Save board**. **Open board** reads the saved text file as an empty puzzle. Only the region layout is saved. **Play example** opens the [5 × 5 example](puzzles/generated-5.txt).
+
+Choose **How to play** for illustrated rules, controls and keyboard shortcuts. The practice board starts with three example cats. Choose **Reset** to clear them. On macOS you can double-click `Start-Meowdoku.command` to run a local preview at `http://127.0.0.1:8794/index.html` with Python 3. Keep the Terminal window open while playing and press Control+C to stop the server.
 
 Images stay on your device. When browser storage is available, the solver remembers the imported layout, colors and file name locally. It does not store the image itself.
 
@@ -79,6 +83,7 @@ Python checks the example answers, uniqueness, invalid input and replay. The bro
 python3 -m unittest -v
 node tests/test_browser_solver.cjs
 node tests/test_screenshot.cjs
+node tests/test_generator.cjs
 ```
 
-Independent project. Released under the [MIT License](LICENSE).
+Independent fan project with its own interface, illustrations and generated practice boards. Released under the [MIT License](LICENSE).

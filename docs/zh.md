@@ -9,8 +9,12 @@
 每行、每列、每个颜色区域各有一只猫，任意两只猫不能相邻，包括斜角。图中红色和黄色区域都只有一格。放好这两只猫后，第四行只剩中间一格可放。
 
 - **Next hint** 解释下一步，**Apply hint** 执行这一步。
-- **Solve** 显示完整解答。拖动进度条查看每一步，**Back to my board** 返回自己的棋盘。
-- **Load .txt** 读取[文本棋盘](../puzzles/generated-5.txt)。用相同的大写字母表示同一块上下左右连通的区域。
+- **Solve board** 显示完整解答。拖动进度条查看每一步，**Back to my board** 返回自己的棋盘。
+- **How to play** 用图例说明规则，也介绍了标记、撤销、检查和键盘快捷键。
+- **Generate new level** 可以随机出题。选择 4 × 4 到 10 × 10 的尺寸后点 **Generate**。每道题的色块都连通，且只有一个解。点击棋盘上方的关卡名可以切回之前的题，刷新后随机题和操作记录会清空。
+- **Settings → Board files** 里点 **Save board** 可以保存棋盘布局，点 **Open board** 可以重新打开并从空棋盘开始。文件不保存落子进度。点 **Play example** 可以直接试玩 [5 × 5 示例](../puzzles/generated-5.txt)。
+
+练习题预放了三只猫，点 **Reset** 可以清空。Mac 上也可以双击 `Start-Meowdoku.command`，用 Python 3 在 `http://127.0.0.1:8794/index.html` 启动预览。保持终端窗口打开，按 Control+C 停止服务。
 
 图片在本机处理。浏览器允许本地存储时会记住棋盘布局、颜色和文件名，不保存原图。
 
